@@ -16,10 +16,13 @@ export const Exercises = {
   list: () => axiosInstance.get('/exercises').then(r => r.data),
   create: (data) => axiosInstance.post('/exercises', data).then(r => r.data),
   remove: (id) => axiosInstance.delete(`/exercises/${id}`),
+  // { sessions, best_weight, best_e1rm }; exclude omite la sesión que se edita
+  history: (id, params) => axiosInstance.get(`/exercises/${id}/history`, { params }).then(r => r.data),
 }
 
 export const Workouts = {
-  list: () => axiosInstance.get('/workouts').then(r => r.data),
+  // Paginado: { data, current_page, last_page, total }. params: from, before, page, per_page
+  list: (params) => axiosInstance.get('/workouts', { params }).then(r => r.data),
   get: (id) => axiosInstance.get(`/workouts/${id}`).then(r => r.data),
   create: (data) => axiosInstance.post('/workouts', data).then(r => r.data),
   update: (id, data) => axiosInstance.put(`/workouts/${id}`, data).then(r => r.data),

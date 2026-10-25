@@ -19,6 +19,8 @@ class StatsController extends Controller
             ->orderBy('w.date')
             ->selectRaw('w.date as date')
             ->selectRaw('MAX(ws.weight) as max_weight')
+            // 1RM estimado (Epley): peso × (1 + reps / 30)
+            ->selectRaw('ROUND(MAX(ws.weight * (1 + ws.reps / 30.0)), 1) as max_e1rm')
             ->selectRaw('SUM(ws.reps * ws.weight) as volume')
             ->selectRaw('ROUND(AVG(ws.rpe), 1) as avg_rpe')
             ->get();

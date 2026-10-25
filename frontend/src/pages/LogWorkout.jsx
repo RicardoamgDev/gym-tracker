@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Card, Form, Input, InputNumber, Button, Select, Steps, Drawer, List,
-  Tag, Empty, message, Popconfirm, Modal, Space, Divider, Alert, ColorPicker,
+  Tag, Empty, message, Popconfirm, Modal, Space, Divider, Alert, ColorPicker, Segmented,
 } from 'antd'
 import {
   PlusOutlined, DeleteOutlined, LeftOutlined, CheckOutlined,
   EditOutlined, ClockCircleOutlined, CalendarOutlined, RightOutlined,
-  HistoryOutlined, TrophyOutlined,
+  HistoryOutlined, TrophyOutlined, RiseOutlined,
 } from '@ant-design/icons'
 import { useLocation, useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { Exercises, MuscleGroups, Workouts } from '../api/client.js'
-import { isThisWeek, workoutVolume, groupByExercise, exerciseHistory, bestSet } from '../utils/week.js'
+import { startOfWeek, workoutVolume, groupByExercise } from '../utils/week.js'
+import { suggestNext, detectRecords } from '../utils/progress.js'
+import { useRestTimer, RestTimerBar } from '../components/RestTimer.jsx'
 import { BRAND } from '../theme/tokens.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { focusNextOnEnter } from '../utils/formNav.js'
@@ -22,7 +24,11 @@ export default function LogWorkout() {
 
   const [exercises, setExercises] = useState([])
   const [groups, setGroups] = useState([])
-  const [history, setHistory] = useState([])
+  const [weekSessions, setWeekSessions] = useState([])
+  const [exHist, setExHist] = useState({})
+  const rest = useRestTimer()
+  // Modal con hook: hereda el tema (colores de marca, modo oscuro) del ConfigProvider
+  const [modal, modalCtx] = Modal.useModal()
 
   const [step, setStep] = useState(0)           // 0 = datos, 1 = ejercicios
   const [name, setName] = useState('')
@@ -86,23 +92,42 @@ export default function LogWorkout() {
   const loadAll = () => {
     Exercises.list().then(setExercises)
     MuscleGroups.list().then(setGroups)
-    Workouts.list().then(setHistory)
+    // Solo la semana en curso: el historial completo va paginado en /history
+    Workouts.list({ from: startOfWeek().format('YYYY-MM-DD'), per_page: 50 })
+      .then(r => setWeekSessions(r.data))
   }
   useEffect(loadAll, [])
 
   // Entrar en modo edición desde Historial (navigate('/log', { state: { editId } }))
   useEffect(() => {
     const editId = location.state?.editId
-    if (!editId || history.length === 0) return
-    const w = history.find(x => x.id === editId)
-    if (w) startEdit(w)
+    if (!editId) return
     navigate('/log', { replace: true, state: null })
-  }, [location.state, history])
+    Workouts.get(editId).then(startEdit).catch(() => message.error('No se pudo abrir la sesión'))
+  }, [location.state])
 
-  const weekSessions = useMemo(
-    () => history.filter(w => isThisWeek(w.date)),
-    [history],
-  )
+  // ---- historial por ejercicio (bajo demanda, cacheado por ejercicio) ----
+  // exHist[id] = 'loading' | { sessions, best_weight, best_e1rm }
+  // Se vacía al cambiar de sesión editada: el "anterior" depende de cuál se excluye.
+  const requested = useRef(new Set())
+  const histGen = useRef(0)   // descarta respuestas de una sesión editada anterior
+  const resetExHist = () => { requested.current = new Set(); histGen.current++; setExHist({}) }
+  useEffect(resetExHist, [editingId])
+
+  const loadExHistory = (id) => {
+    if (requested.current.has(id)) return
+    requested.current.add(id)
+    const gen = histGen.current
+    setExHist(p => ({ ...p, [id]: 'loading' }))
+    Exercises.history(id, { exclude: editingId ?? undefined })
+      .then(h => { if (gen === histGen.current) setExHist(p => ({ ...p, [id]: h })) })
+      .catch(() => {
+        if (gen !== histGen.current) return
+        requested.current.delete(id)
+        setExHist(p => { const { [id]: _, ...rest } = p; return rest })
+      })
+  }
+  const histOf = (id) => (typeof exHist[id] === 'object' ? exHist[id] : null)
 
   const resetAll = () => {
     setStep(0); setName(''); setStartedAt(null); setNotes('')
@@ -149,25 +174,33 @@ export default function LogWorkout() {
     setPickerOpen(true)
   }
   // Historial del ejercicio abierto (sesiones anteriores, sin la que se edita)
-  const pickHistory = useMemo(
-    () => pickExercise ? exerciseHistory(history, pickExercise.id, editingId) : [],
-    [history, pickExercise, editingId],
-  )
-  const pickBest = useMemo(() => bestSet(pickHistory), [pickHistory])
-  useEffect(() => { setShowMoreHistory(false) }, [pickExercise])
-
-  // Al entrar en un ejercicio, precargamos su última serie de hoy o, si aún
-  // no hay, la primera serie de la última vez que se hizo.
   useEffect(() => {
-    if (!pickerOpen || !pickExercise) return
-    const last = [...sets].reverse().find(s => s.exercise_id === pickExercise.id)
-      ?? exerciseHistory(history, pickExercise.id, editingId)[0]?.sets[0]
+    setShowMoreHistory(false)
+    if (pickExercise) loadExHistory(pickExercise.id)
+  }, [pickExercise])
+  const pickHist = pickExercise ? histOf(pickExercise.id) : null
+  const pickHistory = pickHist?.sessions ?? []
+  const pickSuggestion = pickExercise
+    ? suggestNext(pickHistory[0]?.sets, pickExercise.unit || 'kg')
+    : null
+
+  // Al entrar en un ejercicio precargamos, una sola vez por apertura: su última
+  // serie de hoy; si aún no hay, el peso sugerido; si no, nada. Espera a que
+  // llegue el historial para no rellenar dos veces encima de lo que escribes.
+  const prefilledFor = useRef(null)
+  useEffect(() => {
+    if (!pickerOpen || !pickExercise) { prefilledFor.current = null; return }
+    if (prefilledFor.current === pickExercise.id) return
+    const today = [...sets].reverse().find(s => s.exercise_id === pickExercise.id)
+    if (!today && typeof exHist[pickExercise.id] !== 'object') return
+    prefilledFor.current = pickExercise.id
+    const v = today ?? pickSuggestion
     setForm.setFieldsValue({
-      weight: last?.weight ?? null,
-      reps: last?.reps ?? null,
-      rpe: last?.rpe ?? null,
+      weight: v?.weight ?? null,
+      reps: v?.reps ?? null,
+      rpe: today?.rpe ?? null,
     })
-  }, [pickerOpen, pickExercise])
+  }, [pickerOpen, pickExercise, exHist])
 
   const applyHistorySet = (s) => {
     setForm.setFieldsValue({ weight: s.weight, reps: s.reps, rpe: s.rpe })
@@ -184,6 +217,7 @@ export default function LogWorkout() {
       rpe: v.rpe ?? null,
     }])
     message.success('Serie añadida')
+    rest.start()
   }
 
   const createGroup = async (v) => {
@@ -248,6 +282,8 @@ export default function LogWorkout() {
         reps: s.reps, weight: s.weight, rpe: s.rpe,
       })),
     }
+    // Se calcula antes de guardar: el historial cargado aún no incluye esta sesión
+    const records = detectRecords(groupByExercise(sets), exHist)
     setSaving(true)
     try {
       if (editingId) {
@@ -257,7 +293,18 @@ export default function LogWorkout() {
         await Workouts.create(payload)
         message.success('Sesión guardada')
       }
-      resetAll(); loadAll()
+      resetAll(); resetExHist(); loadAll(); rest.stop()
+      if (records.length) {
+        modal.success({
+          title: records.length === 1 ? '🏆 ¡Nuevo récord!' : `🏆 ¡${records.length} récords nuevos!`,
+          content: records.map(r => (
+            <div key={r.name} style={{ marginTop: 6 }}>
+              <b>{r.name}</b>: {r.text}
+            </div>
+          )),
+          okText: 'Genial',
+        })
+      }
     } catch (e) {
       // Mostramos el motivo real (validación del backend) en vez de un genérico
       const errs = e.response?.data?.errors
@@ -270,6 +317,12 @@ export default function LogWorkout() {
   }
 
   const grouped = groupByExercise(sets)
+  // Historial de cada ejercicio de la sesión: línea "Anterior" y detección de récords
+  const sessionExIds = grouped.map(g => g.exercise_id).join(',')
+  useEffect(() => {
+    grouped.forEach(g => loadExHistory(g.exercise_id))
+  }, [sessionExIds, editingId])
+
   const exercisesOfGroup = pickGroup
     ? exercises.filter(e => e.muscle_group_id === pickGroup.id)
     : []
@@ -379,7 +432,7 @@ export default function LogWorkout() {
                       </Space>
                     </div>
                     {(() => {
-                      const prev = exerciseHistory(history, g.exercise_id, editingId)[0]
+                      const prev = histOf(g.exercise_id)?.sessions[0]
                       return prev && (
                         <div style={{ fontSize: 12, opacity: 0.65, marginBottom: 6 }}>
                           <HistoryOutlined /> Anterior ({dayjs(prev.date).format('DD/MM')}):{' '}
@@ -471,6 +524,8 @@ export default function LogWorkout() {
         onClose={() => setPickerOpen(false)}
         placement="bottom"
         height="82%"
+        // deja sitio a la barra del descanso para que no tape los botones
+        styles={{ body: { paddingBottom: rest.running ? 130 : undefined } }}
         title={
           pickExercise ? (
             <Space><Button type="text" size="small" icon={<LeftOutlined />}
@@ -531,7 +586,11 @@ export default function LogWorkout() {
         {/* Paso C: series del ejercicio */}
         {pickExercise && (
           <>
-            {pickHistory.length === 0 ? (
+            {!pickHist ? (
+              <div style={{ fontSize: 12, opacity: 0.6, marginBottom: 12 }}>
+                <HistoryOutlined /> Cargando historial…
+              </div>
+            ) : pickHistory.length === 0 ? (
               <div style={{ fontSize: 12, opacity: 0.6, marginBottom: 12 }}>
                 <HistoryOutlined /> Primera vez con este ejercicio
               </div>
@@ -543,12 +602,25 @@ export default function LogWorkout() {
                   <span style={{ fontWeight: 600 }}>
                     <HistoryOutlined /> Última vez · {dayjs(pickHistory[0].date).format('ddd DD/MM')}
                   </span>
-                  {pickBest && (
-                    <span style={{ fontSize: 12, opacity: 0.75, whiteSpace: 'nowrap' }}>
-                      <TrophyOutlined /> {pickBest.weight} kg × {pickBest.reps}
+                  {pickHist.best_weight && (
+                    <span style={{ fontSize: 12, opacity: 0.75, whiteSpace: 'nowrap' }}
+                      title={pickHist.best_e1rm ? `1RM estimado: ${pickHist.best_e1rm.value} kg` : undefined}>
+                      <TrophyOutlined /> {pickHist.best_weight.weight} kg × {pickHist.best_weight.reps}
+                      {pickHist.best_e1rm ? ` · 1RM ≈ ${pickHist.best_e1rm.value}` : ''}
                     </span>
                   )}
                 </div>
+                {pickSuggestion && (
+                  <div onClick={() => applyHistorySet({ ...pickSuggestion, rpe: null })}
+                    style={{ padding: '8px 10px', marginBottom: 10, borderRadius: 8, cursor: 'pointer',
+                      border: `1px dashed ${BRAND}` }}>
+                    <div>
+                      <RiseOutlined style={{ color: BRAND }} /> Hoy prueba{' '}
+                      <b style={{ whiteSpace: 'nowrap' }}>{pickSuggestion.weight} kg × {pickSuggestion.reps}</b>
+                    </div>
+                    <div style={{ fontSize: 11, opacity: 0.6, marginTop: 2 }}>{pickSuggestion.reason}</div>
+                  </div>
+                )}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {pickHistory[0].sets.map((s, i) => (
                     <Tag key={i} style={{ padding: '4px 10px', fontSize: 14,
@@ -597,6 +669,12 @@ export default function LogWorkout() {
                 onClick={() => setForm.submit()}>
                 Añadir serie
               </Button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10,
+                fontSize: 12, flexWrap: 'wrap' }}>
+                <span style={{ opacity: 0.6 }}><ClockCircleOutlined /> Descanso al añadir:</span>
+                <Segmented size="small" value={rest.defaultSecs} onChange={rest.setDefaultSecs}
+                  options={[60, 90, 120, 180].map(s => ({ value: s, label: s < 120 ? `${s}s` : `${s / 60}m` }))} />
+              </div>
             </Form>
 
             <Divider orientation="left">Series de {pickExercise.name}</Divider>
@@ -628,6 +706,11 @@ export default function LogWorkout() {
           </>
         )}
       </Drawer>
+
+      {/* hueco para que la barra del descanso no tape "Finalizar sesión" */}
+      {rest.running && <div style={{ height: 72 }} />}
+      <RestTimerBar timer={rest} />
+      {modalCtx}
 
       <Modal
         title="Nueva categoría" open={newGroupOpen}

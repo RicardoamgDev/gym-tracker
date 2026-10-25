@@ -47,20 +47,24 @@ export default function Progression() {
       .then(d => setData(d.map(x => ({
         ...x,
         max_weight: Number(x.max_weight),
+        max_e1rm: Number(x.max_e1rm),
         volume: Number(x.volume),
         avg_rpe: x.avg_rpe == null ? null : Number(x.avg_rpe),
       }))))
       .finally(() => setLoading(false))
   }, [exerciseId])
 
-  const labels = { max_weight: 'Peso máx (kg)', volume: 'Volumen (kg)', avg_rpe: 'RPE medio' }
+  const labels = {
+    max_weight: 'Peso máx (kg)', max_e1rm: '1RM estimado (kg)', volume: 'Volumen (kg)', avg_rpe: 'RPE medio',
+  }
 
   // KPIs derivados
   const first = data[0]?.[metric]
   const last = data[data.length - 1]?.[metric]
   const delta = first && last ? Math.round(((last - first) / first) * 100) : 0
   const maxWeight = Math.max(0, ...data.map(d => d.max_weight))
-  const estimatedRM = maxWeight ? Math.round(maxWeight * 1.15) : 0
+  // Mejor 1RM estimado (Epley, calculado por serie en el backend)
+  const estimatedRM = Math.max(0, ...data.map(d => d.max_e1rm || 0))
 
   return (
     <>
@@ -92,6 +96,7 @@ export default function Progression() {
           value={metric} onChange={setMetric} style={{ marginBottom: 16 }}
           options={[
             { label: 'Peso máx', value: 'max_weight' },
+            { label: '1RM', value: 'max_e1rm' },
             { label: 'Volumen', value: 'volume' },
             { label: 'RPE', value: 'avg_rpe' },
           ]}

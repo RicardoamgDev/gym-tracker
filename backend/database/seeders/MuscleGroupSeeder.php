@@ -28,7 +28,7 @@ class MuscleGroupSeeder extends Seeder
     public function run(): void
     {
         foreach (self::data() as $g) {
-            MuscleGroup::updateOrCreate(['name' => $g['name']], $g);
+            MuscleGroup::updateOrCreate(['name' => $g['name'], 'user_id' => null], $g);
         }
     }
 }

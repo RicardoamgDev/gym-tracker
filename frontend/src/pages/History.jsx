@@ -4,24 +4,37 @@ import { DeleteOutlined, EditOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { Workouts } from '../api/client.js'
-import { isThisWeek, workoutVolume } from '../utils/week.js'
+import { startOfWeek, workoutVolume } from '../utils/week.js'
 import { LoadingState, ErrorState } from '../components/States.jsx'
 
 export default function History() {
   const navigate = useNavigate()
-  const [items, setItems] = useState([])
+  const [past, setPast] = useState([])
+  const [page, setPage] = useState(1)
+  const [lastPage, setLastPage] = useState(1)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [status, setStatus] = useState('loading')
+
+  // Solo lo que NO es de la semana en curso, de 20 en 20
+  const fetchPage = (p) => Workouts.list({
+    before: startOfWeek().format('YYYY-MM-DD'), page: p, per_page: 20,
+  })
 
   const load = () => {
     setStatus('loading')
-    Workouts.list()
-      .then(d => { setItems(d); setStatus('ok') })
+    fetchPage(1)
+      .then(r => { setPast(r.data); setPage(1); setLastPage(r.last_page); setStatus('ok') })
       .catch(() => setStatus('error'))
   }
   useEffect(load, [])
 
-  // Solo lo que NO es de la semana en curso
-  const past = useMemo(() => items.filter(w => !isThisWeek(w.date)), [items])
+  const loadMore = () => {
+    setLoadingMore(true)
+    fetchPage(page + 1)
+      .then(r => { setPast(prev => [...prev, ...r.data]); setPage(r.current_page); setLastPage(r.last_page) })
+      .catch(() => message.error('No se pudieron cargar más sesiones'))
+      .finally(() => setLoadingMore(false))
+  }
 
   // Agrupado por mes, de más reciente a más antiguo
   const byMonth = useMemo(() => {
@@ -99,6 +112,9 @@ export default function History() {
           />
         </Card>
       ))}
+      {page < lastPage && (
+        <Button block loading={loadingMore} onClick={loadMore}>Cargar más sesiones</Button>
+      )}
     </Space>
   )
 }

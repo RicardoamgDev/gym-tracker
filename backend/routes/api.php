@@ -8,8 +8,11 @@ use App\Http\Controllers\Api\WorkoutController;
 use Illuminate\Support\Facades\Route;
 
 // Públicas
-Route::post('register', [AuthController::class, 'register']);
-Route::post('login', [AuthController::class, 'login']);
+// Límite de intentos por IP: frena fuerza bruta sobre contraseñas.
+Route::middleware('throttle:10,1')->group(function () {
+    Route::post('register', [AuthController::class, 'register']);
+    Route::post('login', [AuthController::class, 'login']);
+});
 
 // Protegidas con Sanctum
 Route::middleware('auth:sanctum')->group(function () {
@@ -21,6 +24,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('exercises', [ExerciseController::class, 'index']);
     Route::post('exercises', [ExerciseController::class, 'store']);
+    Route::get('exercises/{exercise}/history', [ExerciseController::class, 'history']);
     Route::delete('exercises/{exercise}', [ExerciseController::class, 'destroy']);
 
     Route::apiResource('workouts', WorkoutController::class);

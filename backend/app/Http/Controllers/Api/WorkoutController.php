@@ -5,14 +5,29 @@ use App\Http\Controllers\Controller;
 use App\Models\Workout;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class WorkoutController extends Controller
 {
+    /**
+     * Paginado: el historial crece sin límite y no se debe mandar entero.
+     *   from    solo sesiones desde esa fecha (incluida), p. ej. la semana actual
+     *   before  solo sesiones anteriores a esa fecha, p. ej. el historial pasado
+     */
     public function index(Request $request)
     {
+        $data = $request->validate([
+            'from'     => 'nullable|date',
+            'before'   => 'nullable|date',
+            'per_page' => 'nullable|integer|min:1|max:100',
+        ]);
+
         return $request->user()->workouts()
             ->with('sets.exercise.muscleGroup')
-            ->orderByDesc('date')->get();
+            ->when($data['from'] ?? null, fn ($q, $d) => $q->whereDate('date', '>=', $d))
+            ->when($data['before'] ?? null, fn ($q, $d) => $q->whereDate('date', '<', $d))
+            ->orderByDesc('date')->orderByDesc('id')
+            ->paginate($data['per_page'] ?? 20);
     }
 
     public function show(Request $request, Workout $workout)
@@ -84,7 +99,9 @@ class WorkoutController extends Controller
             'duration_minutes'     => 'nullable|integer|min:0|max:1440',
             'notes'                => 'nullable|string',
             'sets'                 => 'required|array|min:1',
-            'sets.*.exercise_id'   => 'required|exists:exercises,id',
+            // Solo ejercicios propios: nunca los de otro usuario ni la plantilla global.
+            'sets.*.exercise_id'   => ['required',
+                Rule::exists('exercises', 'id')->where('user_id', $request->user()->id)],
             'sets.*.set_number'    => 'nullable|integer|min:1',
             'sets.*.reps'          => 'required|integer|min:1',
             'sets.*.weight'        => 'nullable|numeric|min:0',
