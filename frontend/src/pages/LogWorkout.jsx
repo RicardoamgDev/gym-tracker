@@ -379,11 +379,18 @@ export default function LogWorkout() {
         {step === 1 && (
           <div>
             {draftRecovered && !editingId && (
+              // Reabrir la app a mitad de sesión es lo normal: aviso discreto de una
+              // línea, y descartar (borra todo lo apuntado) pide confirmación.
               <Alert
-                type="warning" showIcon style={{ marginBottom: 16 }}
+                type="info" showIcon banner style={{ marginBottom: 12, borderRadius: 10 }}
                 message="Sesión recuperada"
-                description="Estos datos se guardaron solos en este dispositivo."
-                action={<Button size="small" onClick={resetAll}>Descartar</Button>}
+                action={
+                  <Popconfirm title="¿Descartar esta sesión?" description="Se borran las series apuntadas."
+                    okText="Descartar" okButtonProps={{ danger: true }} cancelText="No"
+                    onConfirm={resetAll}>
+                    <Button size="small" type="text">Descartar</Button>
+                  </Popconfirm>
+                }
               />
             )}
             {editingId && (
