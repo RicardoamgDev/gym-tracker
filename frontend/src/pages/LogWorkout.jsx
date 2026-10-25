@@ -332,6 +332,8 @@ export default function LogWorkout() {
       <Card style={{ marginBottom: 16 }}>
         <Steps
           size="small"
+          // horizontal también en móvil: en vertical ocupa ~110px sobre la sesión
+          responsive={false}
           current={step}
           onChange={(s) => { if (s === 0 || startedAt) setStep(s) }}
           items={[{ title: 'Sesión' }, { title: 'Ejercicios' }]}
