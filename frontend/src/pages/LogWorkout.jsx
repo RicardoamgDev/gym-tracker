@@ -18,6 +18,26 @@ import { BRAND } from '../theme/tokens.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { focusNextOnEnter } from '../utils/formNav.js'
 
+/**
+ * Campo numérico con −/+ grandes para el pulgar: en el gimnasio se ajusta de
+ * salto en salto (2.5 kg, 1 rep) sin abrir el teclado. El input interno usa
+ * step 1 a propósito: con step decimal antd muestra "65.0" en vez de "65".
+ */
+function Stepper({ value, onChange, step, min = 0, max, inputMode = 'decimal' }) {
+  const clamp = (v) => Math.min(max ?? Infinity, Math.max(min, Math.round(v * 100) / 100))
+  const bump = (d) => onChange?.(clamp((Number(value) || 0) + d))
+  const btn = { width: 44, flex: '0 0 44px', fontSize: 20, fontWeight: 700, padding: 0 }
+  return (
+    <Space.Compact style={{ width: '100%' }}>
+      <Button size="large" style={btn} aria-label={`Restar ${step}`} onClick={() => bump(-step)}>−</Button>
+      <InputNumber size="large" value={value} onChange={onChange} min={min} max={max}
+        step={1} controls={false} inputMode={inputMode} className="gt-stepper-input"
+        style={{ flex: 1, minWidth: 0 }} />
+      <Button size="large" style={btn} aria-label={`Sumar ${step}`} onClick={() => bump(step)}>+</Button>
+    </Space.Compact>
+  )
+}
+
 export default function LogWorkout() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -664,16 +684,18 @@ export default function LogWorkout() {
 
             <Form form={setForm} layout="vertical" onFinish={addSet} onKeyDown={focusNextOnEnter}>
               <div style={{ display: 'flex', gap: 10 }}>
-                <Form.Item name="weight" label="Peso (kg)" style={{ flex: 1 }}>
-                  <InputNumber min={0} step={0.5} size="large" style={{ width: '100%' }} />
+                <Form.Item name="weight" label={`Peso (${pickExercise.unit || 'kg'})`} style={{ flex: 1, minWidth: 0 }}>
+                  <Stepper min={0} step={pickExercise.unit === 'lb' ? 5 : 2.5} />
                 </Form.Item>
-                <Form.Item name="reps" label="Reps" rules={[{ required: true }]} style={{ flex: 1 }}>
-                  <InputNumber min={1} size="large" style={{ width: '100%' }} />
-                </Form.Item>
-                <Form.Item name="rpe" label="RPE" style={{ flex: 1 }}>
-                  <InputNumber min={1} max={10} step={0.5} size="large" style={{ width: '100%' }} />
+                <Form.Item name="reps" label="Reps" rules={[{ required: true, message: 'Indica las reps' }]}
+                  style={{ flex: 1, minWidth: 0 }}>
+                  <Stepper min={1} step={1} inputMode="numeric" />
                 </Form.Item>
               </div>
+              <Form.Item name="rpe" label="RPE (opcional)" style={{ marginTop: -8 }}>
+                <InputNumber min={1} max={10} step={0.5} size="large" inputMode="decimal"
+                  placeholder="1-10" style={{ width: 120 }} />
+              </Form.Item>
               <Button type="primary" block size="large" icon={<PlusOutlined />}
                 onClick={() => setForm.submit()}>
                 Añadir serie

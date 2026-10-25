@@ -41,6 +41,9 @@ h1, h2, h3, h4, .ant-typography { letter-spacing: -0.01em; }
 }
 .gt-tab:focus-visible { outline: 2px solid #64748b; outline-offset: -4px; border-radius: 10px; }
 
+/* Número centrado y grande entre los botones −/+ */
+.gt-stepper-input input { text-align: center; font-size: 18px !important; font-weight: 700; font-variant-numeric: tabular-nums; }
+
 /* Animación suave para tarjetas */
 .gt-fade-in { animation: gtFade .28s ease both; }
 @keyframes gtFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
