@@ -22,6 +22,25 @@ html[style*="color-scheme: dark"] body::before {
 /* Tipografía con más carácter */
 h1, h2, h3, h4, .ant-typography { letter-spacing: -0.01em; }
 
+/* Barra de pestañas inferior (móvil) */
+.gt-tabbar { border-top: 1px solid rgba(128,128,128,.2); padding-bottom: env(safe-area-inset-bottom) !important; z-index: 20; }
+.gt-tabbar nav { display: flex; }
+.gt-tab {
+  flex: 1; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; border: 0; background: none; color: inherit; opacity: .55; cursor: pointer;
+  font: inherit; -webkit-tap-highlight-color: transparent;
+}
+.gt-tab-icon { font-size: 20px; line-height: 1; }
+.gt-tab-label { font-size: 10.5px; font-weight: 600; letter-spacing: .01em; }
+/* Activa: opacidad completa + raya superior de marca (legible en claro y oscuro) */
+.gt-tab { position: relative; }
+.gt-tab-active { opacity: 1; }
+.gt-tab-active::before {
+  content: ''; position: absolute; top: 0; left: 28%; right: 28%; height: 3px;
+  border-radius: 0 0 3px 3px; background: #64748b;
+}
+.gt-tab:focus-visible { outline: 2px solid #64748b; outline-offset: -4px; border-radius: 10px; }
+
 /* Animación suave para tarjetas */
 .gt-fade-in { animation: gtFade .28s ease both; }
 @keyframes gtFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

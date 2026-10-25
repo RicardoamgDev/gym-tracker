@@ -86,12 +86,22 @@ function MobileShell() {
       <Content style={{ padding: 16, paddingBottom: 80 }} className="gt-fade-in">
         <Routed />
       </Content>
-      <Footer style={{ position: 'fixed', bottom: 0, width: '100%', padding: 0,
-                       borderTop: '1px solid rgba(128,128,128,.2)' }}>
-        <Menu mode="horizontal" selectedKeys={[location.pathname]}
-          onClick={({ key }) => navigate(key)}
-          style={{ justifyContent: 'space-around', borderBottom: 'none' }}
-          items={nav.map(n => ({ key: n.key, icon: n.icon, label: '' }))} />
+      {/* Barra de pestañas propia: icono + etiqueta y las 6 secciones visibles
+          (el Menu horizontal de antd escondía la sexta tras un "···") */}
+      <Footer className="gt-tabbar" style={{ position: 'fixed', bottom: 0, width: '100%', padding: 0 }}>
+        <nav aria-label="Secciones">
+          {nav.map(n => {
+            const active = location.pathname === n.key
+            return (
+              <button key={n.key} type="button" onClick={() => navigate(n.key)}
+                className={active ? 'gt-tab gt-tab-active' : 'gt-tab'}
+                aria-current={active ? 'page' : undefined}>
+                <span className="gt-tab-icon">{n.icon}</span>
+                <span className="gt-tab-label">{n.label}</span>
+              </button>
+            )
+          })}
+        </nav>
       </Footer>
     </Layout>
   )
