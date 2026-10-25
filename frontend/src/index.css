@@ -47,6 +47,10 @@ h1, h2, h3, h4, .ant-typography { letter-spacing: -0.01em; }
 /* Animación suave para tarjetas */
 .gt-fade-in { animation: gtFade .28s ease both; }
 @keyframes gtFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .gt-fade-in { animation: none; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
 
 /* Tarjetas con profundidad + hover */
 .ant-card {
