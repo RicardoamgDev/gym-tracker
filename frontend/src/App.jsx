@@ -33,6 +33,8 @@ function ThemeToggle() {
   const { isDark, toggle } = useThemeMode()
   return (
     <Switch
+      className="gt-hit-44"
+      aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
       checked={isDark}
       onChange={toggle}
       checkedChildren={<MoonFilled />}
