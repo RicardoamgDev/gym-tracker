@@ -30,7 +30,7 @@ export default function ProgramLibrary() {
       <Row gutter={[16, 16]}>
         {list.map(t => (
           <Col xs={24} md={12} key={t.id}>
-            <Card title={t.name}
+            <Card title={<span style={{ whiteSpace: 'normal' }}>{t.name}</span>}
               actions={[<Button key="d" type="link" onClick={() => navigate(`/programs/${t.id}`)}>Ver detalle</Button>]}>
               <p style={{ opacity: 0.75, marginTop: 0 }}>{t.description}</p>
               <Space wrap>
