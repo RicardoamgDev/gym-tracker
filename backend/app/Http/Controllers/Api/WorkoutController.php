@@ -9,6 +9,7 @@ use App\Services\Periodization\PlanPosition;
 use App\Services\Periodization\ProgramService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -46,12 +47,12 @@ class WorkoutController extends Controller
 
     public function store(Request $request)
     {
-        $data = $this->validateData($request);
+        $data = $this->validateData($request, null);
         $link = $this->resolveLink($request, $data, null);
 
         $workout = DB::transaction(function () use ($request, $data, $link) {
             $workout = $request->user()->workouts()->create($this->attributes($data, $link, null));
-            $this->syncSets($workout, $data['sets'] ?? [], $link);
+            $this->syncSets($workout, $link['sets'] ?? $data['sets'] ?? [], $link);
             return $workout;
         });
 
@@ -61,13 +62,13 @@ class WorkoutController extends Controller
     public function update(Request $request, Workout $workout)
     {
         $this->authorizeOwner($request, $workout);
-        $data = $this->validateData($request);
+        $data = $this->validateData($request, $workout);
         $link = $this->resolveLink($request, $data, $workout);
 
         DB::transaction(function () use ($workout, $data, $link) {
             $workout->update($this->attributes($data, $link, $workout));
             $workout->sets()->delete();
-            $this->syncSets($workout, $data['sets'] ?? [], $link);
+            $this->syncSets($workout, $link['sets'] ?? $data['sets'] ?? [], $link);
         });
 
         return $workout->load('sets.exercise.muscleGroup');
@@ -85,10 +86,10 @@ class WorkoutController extends Controller
         abort_unless($workout->user_id === $request->user()->id, 403);
     }
 
-    private function validateData(Request $request): array
+    private function validateData(Request $request, ?Workout $existing): array
     {
         // Las sesiones de actividad (básquet, zona 2...) no llevan series pero sí duración.
-        $isActivity = $request->input('type') === 'activity';
+        $isActivity = $request->input('type', $existing?->type) === 'activity';
 
         return $request->validate([
             'type'                  => 'nullable|in:strength,activity',
@@ -96,7 +97,7 @@ class WorkoutController extends Controller
             'date'                  => 'required|date',
             'started_at'            => 'nullable|date',
             'ended_at'              => 'nullable|date|after_or_equal:started_at',
-            'duration_minutes'      => ['nullable', 'required_if:type,activity', 'integer', 'min:0', 'max:1440'],
+            'duration_minutes'      => ['nullable', Rule::requiredIf($isActivity), 'integer', 'min:0', 'max:1440'],
             'notes'                 => 'nullable|string',
             'user_program_id'       => ['nullable',
                 Rule::exists('user_programs', 'id')->where('user_id', $request->user()->id)],
@@ -139,13 +140,42 @@ class WorkoutController extends Controller
         }
 
         $targets = $this->programs->targetsFor($program, (int) $week, $day, CarbonImmutable::parse($data['date']), $existing?->id);
-        foreach ($data['sets'] ?? [] as $set) {
-            $itemId = $set['template_item_id'] ?? null;
-            if ($itemId && !array_key_exists($itemId, $targets)) {
-                throw ValidationException::withMessages(['sets' => 'Hay ejercicios que no son de esta sesión del plan.']);
-            }
+        $exerciseOf = array_map(fn ($t) => $t['exercise_id'], $targets);
+        $targets = array_map(fn ($t) => Arr::except($t, 'exercise_id'), $targets);
+
+        // Al editar el mismo día del mismo plan se conserva la copia de objetivos ya guardada.
+        $sameSlot = $existing && (int) $existing->user_program_id === $program->id
+            && (int) $existing->program_week === (int) $week && (int) $existing->template_day_id === $day->id;
+        $old = $sameSlot ? $existing->sets()->get() : collect();
+        foreach ($old->whereNotNull('template_item_id')->unique('template_item_id') as $o) {
+            $targets[$o->template_item_id] = [
+                'target_reps' => $o->target_reps, 'target_weight' => $o->target_weight,
+                'target_rir' => $o->target_rir, 'target_pct' => $o->target_pct,
+            ];
+            $exerciseOf[$o->template_item_id] = $o->exercise_id;
         }
-        return ['program' => $program, 'week' => (int) $week, 'day' => $day, 'targets' => $targets];
+
+        $sets = [];
+        foreach ($data['sets'] ?? [] as $i => $set) {
+            $itemId = $set['template_item_id'] ?? null;
+            if (!$itemId) {
+                $prev = $old->first(fn ($o) => $o->template_item_id
+                    && (int) $o->exercise_id === (int) $set['exercise_id']
+                    && (int) $o->set_number === (int) ($set['set_number'] ?? $i + 1));
+                $itemId = $prev?->template_item_id;
+                $set['template_item_id'] = $itemId;
+            }
+            if ($itemId) {
+                if (!array_key_exists($itemId, $targets)) {
+                    throw ValidationException::withMessages(['sets' => 'Hay ejercicios que no son de esta sesión del plan.']);
+                }
+                if ((int) $exerciseOf[$itemId] !== (int) $set['exercise_id']) {
+                    throw ValidationException::withMessages(['sets' => 'Un ejercicio no corresponde a su lugar en el plan.']);
+                }
+            }
+            $sets[] = $set;
+        }
+        return ['program' => $program, 'week' => (int) $week, 'day' => $day, 'targets' => $targets, 'sets' => $sets];
     }
 
     private function attributes(array $data, ?array $link, ?Workout $existing): array

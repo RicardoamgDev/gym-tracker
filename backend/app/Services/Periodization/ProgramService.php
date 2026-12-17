@@ -363,6 +363,7 @@ class ProgramService
                 'target_weight' => $rx['target_weight'],
                 'target_rir'    => $rx['rir_min'],
                 'target_pct'    => $rx['target_pct'],
+                'exercise_id'   => $rx['exercise_id'],
             ]])->all();
     }
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Program;
 
+use App\Models\ExerciseMax;
 use App\Models\TemplateItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -105,5 +106,49 @@ class ProgramWorkoutLinkTest extends TestCase
             'date' => '2027-01-04',
             'sets' => [['exercise_id' => $b['exercise_id'], 'template_item_id' => $b['template_item_id'], 'reps' => 5, 'weight' => 85]],
         ])->assertCreated()->assertJsonPath('sets.0.template_item_id', null)->assertJsonPath('sets.0.target_weight', null);
+    }
+    public function test_editar_sin_template_item_id_conserva_los_objetivos(): void
+    {
+        $id = $this->actingAs($this->user)->postJson('/api/workouts', $this->payload())->json('id');
+        $b = $this->bench();
+
+        $this->actingAs($this->user)->putJson("/api/workouts/$id", [
+            'date' => '2027-01-04',
+            'sets' => [['exercise_id' => $b['exercise_id'], 'reps' => 6, 'weight' => 85]],
+        ])->assertOk()
+          ->assertJsonPath('sets.0.template_item_id', $b['template_item_id'])
+          ->assertJsonPath('sets.0.target_weight', fn ($v) => (float) $v === 85.0)
+          ->assertJsonPath('sets.0.target_rir', 2);
+    }
+
+    public function test_cambiar_el_1rm_no_altera_los_objetivos_ya_guardados(): void
+    {
+        $id = $this->actingAs($this->user)->postJson('/api/workouts', $this->payload())->json('id');
+        $b = $this->bench();
+        ExerciseMax::create([
+            'user_id' => $this->user->id, 'exercise_id' => $b['exercise_id'], 'one_rm' => 200,
+            'source' => 'manual', 'measured_on' => '2027-01-04',
+        ]);
+
+        $this->actingAs($this->user)->putJson("/api/workouts/$id", [
+            'date' => '2027-01-04',
+            'sets' => [['exercise_id' => $b['exercise_id'], 'template_item_id' => $b['template_item_id'], 'reps' => 5, 'weight' => 90]],
+        ])->assertOk()->assertJsonPath('sets.0.target_weight', fn ($v) => (float) $v === 85.0);
+    }
+
+    public function test_editar_una_actividad_sin_type_ni_series(): void
+    {
+        $id = $this->actingAs($this->user)->postJson('/api/workouts', ['type' => 'activity', 'date' => '2027-01-07', 'duration_minutes' => 30])->json('id');
+        $this->actingAs($this->user)->putJson("/api/workouts/$id", ['date' => '2027-01-07', 'duration_minutes' => 40])
+            ->assertOk()->assertJsonPath('type', 'activity');
+    }
+
+    public function test_un_item_con_otro_ejercicio_es_rechazado(): void
+    {
+        $b = $this->bench();
+        $squat = $this->exerciseId($this->user, 'Sentadilla');
+        $this->actingAs($this->user)->postJson('/api/workouts', $this->payload([
+            'sets' => [['exercise_id' => $squat, 'template_item_id' => $b['template_item_id'], 'reps' => 5, 'weight' => 85]],
+        ]))->assertStatus(422)->assertJsonValidationErrors('sets');
     }
 }
