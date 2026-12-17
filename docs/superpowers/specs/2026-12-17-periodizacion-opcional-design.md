@@ -127,7 +127,7 @@ Los ítems guardan `exercise_name`. Al activar, `ProgramService` busca el ejerci
 
 ## 6. `PlanEngine` (PHP puro, `app/Services/Periodization/`)
 
-Entradas: estructura de la plantilla, `start_date`, lista de ajustes, 1RM disponibles y, para accesorios, el último registro de cada ejercicio. Sin acceso a base de datos.
+Entradas: estructura de la plantilla, `start_date`, lista de ajustes, 1RM disponibles y, para accesorios, el último registro de cada ejercicio. Sin acceso a base de datos. En código se reparte en tres clases puras: `PlanCalendar` (fecha ↔ semana), `PlanPosition` (semana → macro, bloque, descarga) y `Prescriber` (carga de cada ítem); `ProgramService` las alimenta con datos de la base.
 
 1. **Fecha → semana del plan.** `semana = floor((lunes(fecha) − start_date) / 7) + 1`, aplicando en orden los `shift_weeks` de los ajustes con `effective_date <= fecha`. Durante una pausa devuelve la semana pausada con estado `paused`. Fuera de 1..52 → sin plan (`finished` al pasar la 52).
 2. **Semana → posición.** Ciclo de 13 semanas: semanas 1-12 = macrociclo; semana 13 = transición. `macro = ceil(semana / 13)`, `semana_macro = ((semana − 1) mod 13) + 1`. Si `semana_macro = 13` → `transition`. Si no: `bloque = ceil(semana_macro / 4)`, `semana_bloque = ((semana_macro − 1) mod 4) + 1`.
@@ -214,7 +214,7 @@ RIR de los principales: 2-3 en bloque 1, 1-2 en bloque 2, 2 en bloque 3. Banca p
 | 2 | SJ 3×3, CMJ 4×3, salto largo 4×3, drop jump 30 cm 4×4, pogos 1×8 → ~57 | Saltos con carrera 5×3, salto a una pierna 4×3 por lado, drop jump + salto largo 3×2, pogos 2×8 → ~61 |
 | 3 | CMJ 3×3, drop jump 40 cm 4×3, salto largo 3×3 (+ CMJ de contraste en la sentadilla) → ~40 | Saltos con carrera 6×2, salto a una pierna 3×3 por lado, drop jump + salto largo 3×2, pogos 1×10 → ~46 |
 
-Lanzamiento de balón medicinal 3×5 en Lower B (rol `other`, no cuenta como contacto). "Drop jump + salto largo" cuenta 2 contactos por repetición.
+Lanzamiento de balón medicinal 3×5 en Lower B (rol `other`, no cuenta como contacto). "Drop jump + salto largo" cuenta 1 contacto por repetición (así cuadran los totales ~61 y ~46 de la tabla).
 
 ### Cardio
 | | Bloque 1 | Bloque 2 | Bloque 3 | Descarga |
