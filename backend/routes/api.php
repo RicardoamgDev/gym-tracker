@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ExerciseController;
 use App\Http\Controllers\Api\MuscleGroupController;
+use App\Http\Controllers\Api\ProgramController;
 use App\Http\Controllers\Api\StatsController;
 use App\Http\Controllers\Api\WorkoutController;
 use Illuminate\Support\Facades\Route;
@@ -35,4 +36,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('muscle-distribution', [StatsController::class, 'muscleDistribution']);
         Route::get('calendar', [StatsController::class, 'calendar']);
     });
+
+    // Periodización (módulo opcional: sin plan activo nada de lo anterior cambia)
+    Route::get('program', [ProgramController::class, 'show']);
+    Route::post('program', [ProgramController::class, 'store']);
 });
