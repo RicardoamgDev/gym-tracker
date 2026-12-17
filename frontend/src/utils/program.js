@@ -68,3 +68,11 @@ export function positionLabel(pos, blocks = []) {
   const block = blocks.find(b => b.position === pos.block)?.name ?? `Bloque ${pos.block}`
   return `Macro ${pos.macro} · ${block} · semana ${pos.week_in_block}`
 }
+
+/** Macrociclos que aún se pueden mover (el 1 solo si el plan no empezó). */
+export function movableMacros(program) {
+  const notStarted = program.state.status === 'not_started'
+  const currentMacro = program.state.position?.macro ?? 0
+  return Array.from({ length: program.template.macro_count }, (_, i) => i + 1)
+    .filter(m => (m === 1 ? notStarted : m > currentMacro))
+}

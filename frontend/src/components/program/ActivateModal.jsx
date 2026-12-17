@@ -22,7 +22,7 @@ export default function ActivateModal({ template, open, onClose }) {
     setRows(null)
     // El Form se monta cuando llegan las filas: los valores van en initialValues
     ExerciseMaxes.list({ template_id: template.id }).then(setRows)
-      .catch(() => message.error('No se pudieron cargar tus 1RM'))
+      .catch(() => { message.error('No se pudieron cargar tus 1RM'); setRows([]) })
   }, [open])
 
   const submit = async (v) => {
@@ -47,7 +47,7 @@ export default function ActivateModal({ template, open, onClose }) {
     <Modal open={open} title={`Activar: ${template.name}`} okText="Activar" cancelText="Cancelar"
       onCancel={onClose} onOk={() => form.submit()} confirmLoading={saving} destroyOnClose>
       {!rows ? <Spin /> : (
-        <Form form={form} layout="vertical" onFinish={submit}
+        <Form form={form} layout="vertical" preserve={false} onFinish={submit}
           initialValues={{ start_date: nextMonday(), maxes: rows.map(r => r.one_rm ?? r.epley ?? null) }}>
           <Form.Item name="start_date" label="Empieza el lunes" rules={[{ required: true, message: 'Elige la fecha' }]}>
             <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} inputReadOnly

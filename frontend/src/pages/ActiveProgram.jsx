@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Collapse, Descriptions, Popconfirm, Space, Tag, message } from 'antd'
+import { Button, Card, Collapse, Descriptions, Popconfirm, Space, Tag, Tooltip, message } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { Program } from '../api/client.js'
 import { LoadingState, ErrorState } from '../components/States.jsx'
 import PrescriptionList from '../components/program/PrescriptionList.jsx'
 import MoveMacroModal from '../components/program/MoveMacroModal.jsx'
-import { STATUS_LABEL, positionLabel } from '../utils/program.js'
+import { STATUS_LABEL, positionLabel, movableMacros } from '../utils/program.js'
 
 function dayStatus(d) {
   if (d.day.kind === 'rest') return <Tag>Descanso</Tag>
@@ -51,12 +51,15 @@ export default function ActiveProgram() {
   const pos = state.position
   const status = program.status === 'paused' ? 'paused' : state.status
   const active = program.status === 'active'
+  const canMove = movableMacros(program).length > 0
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       <Card title={template.name} extra={<Tag color={status === 'paused' ? 'orange' : 'green'}>{STATUS_LABEL[status]}</Tag>}>
         <Descriptions size="small" column={{ xs: 1, md: 2 }} items={[
-          { key: 'w', label: 'Semana del plan', children: pos ? `${pos.plan_week} de ${program.total_weeks}` : '—' },
+          { key: 'w', label: 'Semana del plan', children: status === 'not_started' ? `Empieza el lunes ${dayjs(program.start_date).format('DD/MM')}`
+            : status === 'paused' ? (pos ? `En pausa en la semana ${pos.plan_week}` : 'En pausa')
+              : pos ? `${pos.plan_week} de ${program.total_weeks}` : '—' },
           { key: 'p', label: 'Posición', children: positionLabel(pos, template.blocks) || '—' },
           { key: 't', label: 'Tipo de semana', children: !pos ? '—' : pos.is_transition ? 'Transición' : pos.is_deload ? (pos.is_test ? 'Descarga + test' : 'Descarga') : 'Carga' },
           { key: 's', label: 'Inicio', children: dayjs(program.start_date).format('DD/MM/YYYY') },
@@ -70,7 +73,11 @@ export default function ActiveProgram() {
               <Button disabled={busy}>Saltar al siguiente bloque</Button>
             </Popconfirm>
           )}
-          {active && <Button disabled={busy} onClick={() => setMoveOpen(true)}>Mover macrociclo</Button>}
+          {active && (
+            <Tooltip title={canMove ? null : 'No queda ningún macrociclo por mover'}>
+              <Button disabled={busy || !canMove} onClick={() => setMoveOpen(true)}>Mover macrociclo</Button>
+            </Tooltip>
+          )}
           <Popconfirm title="¿Reiniciar desde la semana 1?" description="Empieza de nuevo este lunes. Tus sesiones anteriores se conservan."
             okText="Reiniciar" cancelText="Cancelar" onConfirm={act(Program.restart, 'Plan reiniciado')}>
             <Button disabled={busy}>Reiniciar</Button>

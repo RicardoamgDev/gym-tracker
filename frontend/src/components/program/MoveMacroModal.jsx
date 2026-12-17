@@ -2,15 +2,12 @@ import { useState } from 'react'
 import { DatePicker, Form, Modal, Select, message } from 'antd'
 import dayjs from 'dayjs'
 import { Program } from '../../api/client.js'
-import { mondayOf } from '../../utils/program.js'
+import { mondayOf, movableMacros } from '../../utils/program.js'
 
 export default function MoveMacroModal({ program, open, onClose, onDone }) {
   const [form] = Form.useForm()
   const [saving, setSaving] = useState(false)
-  const notStarted = program.state.status === 'not_started'
-  const currentMacro = program.state.position?.macro ?? 0
-  const macros = Array.from({ length: program.template.macro_count }, (_, i) => i + 1)
-    .filter(m => (m === 1 ? notStarted : m > currentMacro))
+  const macros = movableMacros(program)
 
   const submit = async (v) => {
     setSaving(true)
@@ -30,7 +27,7 @@ export default function MoveMacroModal({ program, open, onClose, onDone }) {
     <Modal open={open} title="Mover un macrociclo" okText="Mover" cancelText="Cancelar"
       onCancel={onClose} onOk={() => form.submit()} confirmLoading={saving} destroyOnClose>
       <p style={{ opacity: 0.7 }}>Los macrociclos siguientes se corren con él. Solo se pueden mover los que aún no empezaron.</p>
-      <Form form={form} layout="vertical" onFinish={submit} initialValues={{ macro: macros[0] }}>
+      <Form form={form} layout="vertical" preserve={false} onFinish={submit} initialValues={{ macro: macros[0] }}>
         <Form.Item name="macro" label="Macrociclo" rules={[{ required: true }]}>
           <Select options={macros.map(m => ({ value: m, label: `Macrociclo ${m}` }))} />
         </Form.Item>

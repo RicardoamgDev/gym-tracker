@@ -11,7 +11,7 @@ const blankSets = (it) => Array.from({ length: it.sets || 1 }, () => ({
   weight: it.target_weight ?? null, reps: it.reps_max ?? null, rir: null,
 }))
 
-function SavedSummary({ workout, skipped, onDone }) {
+function SavedSummary({ workout, skipped, replacedIds, onDone }) {
   return (
     <Card title="Sesión guardada">
       {workout.type === 'activity'
@@ -28,6 +28,7 @@ function SavedSummary({ workout, skipped, onDone }) {
                   </span>
                 )}
                 {tag && <Tag color={tag.color}>{tag.label}</Tag>}
+                {!tag && replacedIds.includes(s.exercise_id) && <Tag>Reemplazado</Tag>}
               </span>
             </div>
           )
@@ -78,7 +79,8 @@ export default function PlanSessionLogger() {
   if (status === 'loading') return <LoadingState rows={3} />
   if (status === 'error') return <ErrorState onRetry={load} />
   if (saved) {
-    return <SavedSummary workout={saved} skipped={rows.filter(r => r.skipped).map(r => r.item.exercise_name)} onDone={() => navigate('/')} />
+    return <SavedSummary workout={saved} skipped={rows.filter(r => r.skipped).map(r => r.item.exercise_name)}
+      replacedIds={rows.filter(r => !r.skipped && r.item.exercise_id && r.exercise_id !== r.item.exercise_id).map(r => r.exercise_id)} onDone={() => navigate('/')} />
   }
   if (today.status !== 'session') {
     return (
@@ -97,7 +99,9 @@ export default function PlanSessionLogger() {
 
   const save = async () => {
     const sets = isActivity ? [] : rows.filter(r => !r.skipped).flatMap(r => r.sets.filter(s => s.reps).map(s => ({
-      exercise_id: r.exercise_id, template_item_id: r.item.template_item_id,
+      exercise_id: r.exercise_id,
+      // Con otro ejercicio la serie se guarda como reemplazo, sin objetivo del plan
+      ...(r.item.exercise_id != null && r.exercise_id === r.item.exercise_id ? { template_item_id: r.item.template_item_id } : {}),
       reps: s.reps, weight: s.weight ?? 0, rir: s.rir ?? null,
     })))
     if (!isActivity && sets.length === 0) return message.warning('Registra al menos una serie')
@@ -148,17 +152,17 @@ export default function PlanSessionLogger() {
           <div style={{ fontSize: 13, opacity: 0.75, marginBottom: 8 }}>Objetivo: {prescriptionLine(r.item)}</div>
           {!r.skipped && (
             <>
-              <Select showSearch optionFilterProp="label" placeholder="Elige el ejercicio" style={{ width: '100%', marginBottom: 8 }}
+              <Select aria-label="Ejercicio" showSearch optionFilterProp="label" placeholder="Elige el ejercicio" style={{ width: '100%', marginBottom: 8 }}
                 value={r.exercise_id ?? undefined} onChange={v => patchRow(i, { exercise_id: v })}
                 options={exercises.map(e => ({ value: e.id, label: e.name }))} />
               {r.sets.map((s, k) => (
                 <Space key={k} wrap style={{ marginBottom: 6 }}>
                   <span style={{ display: 'inline-block', width: 58 }}>Serie {k + 1}</span>
-                  <InputNumber inputMode="decimal" min={0} step={2.5} value={s.weight} addonAfter="kg" style={{ width: 130 }}
+                  <InputNumber aria-label={`Peso serie ${k + 1}`} inputMode="decimal" min={0} step={2.5} value={s.weight} addonAfter="kg" style={{ width: 130 }}
                     onChange={v => patchSet(i, k, { weight: v })} />
-                  <InputNumber inputMode="numeric" min={1} precision={0} value={s.reps} addonAfter="reps" style={{ width: 120 }}
+                  <InputNumber aria-label={`Repeticiones serie ${k + 1}`} inputMode="numeric" min={1} precision={0} value={s.reps} addonAfter="reps" style={{ width: 120 }}
                     onChange={v => patchSet(i, k, { reps: v })} />
-                  <InputNumber inputMode="numeric" min={0} max={10} precision={0} value={s.rir} addonBefore="RIR" style={{ width: 110 }}
+                  <InputNumber aria-label={`RIR serie ${k + 1}`} inputMode="numeric" min={0} max={10} precision={0} value={s.rir} addonBefore="RIR" style={{ width: 110 }}
                     onChange={v => patchSet(i, k, { rir: v })} />
                 </Space>
               ))}
@@ -174,7 +178,7 @@ export default function PlanSessionLogger() {
       <Card size="small">
         {isActivity && (
           <div style={{ marginBottom: 8 }}>
-            <InputNumber min={1} max={1440} value={duration} onChange={setDuration} addonAfter="min" />
+            <InputNumber aria-label="Duración en minutos" min={1} max={1440} value={duration} onChange={setDuration} addonAfter="min" />
           </div>
         )}
         <Input.TextArea rows={2} placeholder="Notas de la sesión" value={notes} onChange={e => setNotes(e.target.value)} />

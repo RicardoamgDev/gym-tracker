@@ -4,6 +4,7 @@ import {
   CalendarOutlined, AppstoreOutlined, LogoutOutlined, UserOutlined, HistoryOutlined,
   MoonFilled, SunFilled, ScheduleOutlined,
 } from '@ant-design/icons'
+import { useState } from 'react'
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import Dashboard from './pages/Dashboard.jsx'
 import LogWorkout from './pages/LogWorkout.jsx'
@@ -72,8 +73,9 @@ function Routed() {
 function UserMenu() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
   return (
-    <Dropdown menu={{ items: [
+    <Dropdown open={open} onOpenChange={setOpen} trigger={['click']} menu={{ onClick: () => setOpen(false), items: [
       { key: 'programs', icon: <ScheduleOutlined />, label: 'Programas', onClick: () => navigate('/programs') },
       { key: 'logout', icon: <LogoutOutlined />, label: 'Cerrar sesión',
         onClick: () => { logout(); navigate('/login') } },
