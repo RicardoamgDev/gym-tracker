@@ -16,4 +16,6 @@ class User extends Authenticatable
 
     public function exercises() { return $this->hasMany(Exercise::class); }
     public function workouts()  { return $this->hasMany(Workout::class); }
+    public function programs()     { return $this->hasMany(UserProgram::class); }
+    public function exerciseMaxes() { return $this->hasMany(ExerciseMax::class); }
 }
