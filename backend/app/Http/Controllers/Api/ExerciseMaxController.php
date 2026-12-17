@@ -60,7 +60,7 @@ class ExerciseMaxController extends Controller
             'exercise_id' => $data['exercise_id'],
             'one_rm'      => $data['one_rm'],
             'source'      => 'manual',
-            'measured_on' => $data['measured_on'] ?? now()->format('Y-m-d'),
+            'measured_on' => $data['measured_on'] ?? ProgramService::localToday($request)->format('Y-m-d'),
         ]);
         return response()->json($max, 201);
     }

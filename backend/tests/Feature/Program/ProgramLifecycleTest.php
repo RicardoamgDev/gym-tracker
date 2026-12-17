@@ -121,4 +121,54 @@ class ProgramLifecycleTest extends TestCase
         $this->actingAs($nobody)->postJson('/api/program/pause')->assertNotFound();
         $this->actingAs($nobody)->deleteJson('/api/program')->assertNotFound();
     }
+
+    public function test_mover_un_macrociclo_mas_tarde_y_luego_adelantarlo_cae_en_la_fecha_pedida(): void
+    {
+        $this->travelTo('2027-01-06 08:00');
+        $this->act('move', ['macro' => 2, 'start_date' => '2027-04-19'])->assertOk();
+        $this->act('move', ['macro' => 2, 'start_date' => '2027-04-26'])->assertOk();
+        $this->act('move', ['macro' => 2, 'start_date' => '2027-04-12'])->assertOk();
+
+        $this->assertSame(13, $this->weekOn('2027-04-05'));
+        $this->assertSame(14, $this->weekOn('2027-04-12'));
+        $this->assertSame(15, $this->weekOn('2027-04-19'));
+        $this->travelTo('2027-04-05 08:00');
+        $this->actingAs($this->user)->getJson('/api/program/today')->assertJsonPath('status', 'transition');
+    }
+
+    public function test_mover_dos_veces_hacia_adelante_cae_en_la_ultima_fecha(): void
+    {
+        $this->travelTo('2027-01-06 08:00');
+        $this->act('move', ['macro' => 2, 'start_date' => '2027-04-19'])->assertOk();
+        $this->act('move', ['macro' => 2, 'start_date' => '2027-04-26'])->assertOk();
+
+        $this->assertSame(13, $this->weekOn('2027-04-19'));
+        $this->assertSame(14, $this->weekOn('2027-04-26'));
+        $this->assertSame(13, $this->weekOn('2027-04-12'));
+    }
+
+    public function test_un_plan_con_el_calendario_terminado_se_cierra_al_activar_otro(): void
+    {
+        $program = UserProgram::where('user_id', $this->user->id)->first();
+        $w = $this->user->workouts()->create(['date' => '2027-01-04', 'user_program_id' => $program->id, 'program_week' => 1]);
+
+        $this->travelTo('2028-01-10 08:00');
+        $this->activate($this->user, '2028-01-10')->assertCreated();
+
+        $this->assertSame('finished', $program->fresh()->status);
+        $this->assertSame($program->id, $w->fresh()->user_program_id);
+    }
+
+    public function test_pausar_saltar_y_mover_un_plan_terminado_responde_422(): void
+    {
+        $this->travelTo('2028-01-10 08:00');
+        $this->act('pause')->assertStatus(422);
+        $this->act('skip-block')->assertStatus(422);
+        $this->act('move', ['macro' => 2, 'start_date' => '2028-01-17'])->assertStatus(422);
+    }
+
+    public function test_retomar_sin_estar_en_pausa_responde_422(): void
+    {
+        $this->act('resume')->assertStatus(422);
+    }
 }

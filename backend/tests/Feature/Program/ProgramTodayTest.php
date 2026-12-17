@@ -105,4 +105,18 @@ class ProgramTodayTest extends TestCase
         $nobody = User::factory()->create();
         $this->actingAs($nobody)->getJson('/api/program/today')->assertOk()->assertExactJson(['status' => 'off']);
     }
+
+    public function test_la_cabecera_x_local_date_corrige_el_dia_del_usuario(): void
+    {
+        $this->travelTo('2027-01-05 02:00'); // en UTC ya es martes; en UTC-3 sigue siendo lunes
+        $r = $this->actingAs($this->user)->withHeader('X-Local-Date', '2027-01-04')->getJson('/api/program/today')->assertOk();
+        $this->assertSame(['2027-01-04', 'Upper A'], [$r->json('date'), $r->json('day.name')]);
+    }
+
+    public function test_una_x_local_date_fuera_de_rango_o_invalida_se_ignora(): void
+    {
+        $this->travelTo('2027-01-05 02:00');
+        $this->actingAs($this->user)->withHeader('X-Local-Date', '2027-01-20')->getJson('/api/program/today')->assertJsonPath('date', '2027-01-05');
+        $this->actingAs($this->user)->withHeader('X-Local-Date', 'basura')->getJson('/api/program/today')->assertJsonPath('date', '2027-01-05');
+    }
 }

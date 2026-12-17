@@ -16,7 +16,7 @@ class ProgramController extends Controller
 
     private function todayDate(): CarbonImmutable
     {
-        return CarbonImmutable::today();
+        return ProgramService::localToday(request());
     }
 
     private function mine(Request $request): UserProgram

@@ -61,4 +61,18 @@ class ProgramTemplateApiTest extends TestCase
         $this->actingAs($beto)->postJson('/api/exercise-maxes', ['exercise_id' => $squat->id, 'one_rm' => 150])
             ->assertStatus(422);
     }
+
+    public function test_el_listado_de_1rm_solo_trae_filas_propias(): void
+    {
+        [$ana, $beto] = User::factory()->count(2)->create();
+        $group = MuscleGroup::firstOrCreate(['name' => 'Piernas', 'user_id' => null]);
+        $a = Exercise::create(['user_id' => $ana->id, 'muscle_group_id' => $group->id, 'name' => 'Sentadilla']);
+        $b = Exercise::create(['user_id' => $beto->id, 'muscle_group_id' => $group->id, 'name' => 'Sentadilla']);
+        $this->actingAs($ana)->postJson('/api/exercise-maxes', ['exercise_id' => $a->id, 'one_rm' => 150])->assertCreated();
+        $this->actingAs($beto)->postJson('/api/exercise-maxes', ['exercise_id' => $b->id, 'one_rm' => 90])->assertCreated();
+
+        $rows = $this->actingAs($ana)->getJson('/api/exercise-maxes')->assertOk()->json();
+        $this->assertCount(1, $rows);
+        $this->assertEquals(150, $rows[0]['one_rm']);
+    }
 }
