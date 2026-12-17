@@ -336,4 +336,105 @@ class ProgramService
                 'target_pct'    => $rx['target_pct'],
             ]])->all();
     }
+
+    private function activeWeek(UserProgram $p, CarbonImmutable $today): int
+    {
+        abort_unless($p->status === 'active', 422, 'El plan no está activo.');
+        $at = $this->calendar($p)->weekAt($today);
+        abort_unless($at['status'] === 'active', 422, 'El plan aún no empezó o ya terminó.');
+        return $at['plan_week'];
+    }
+
+    public function pause(UserProgram $p, CarbonImmutable $today): void
+    {
+        $week = $this->activeWeek($p, $today);
+        DB::transaction(function () use ($p, $week, $today) {
+            $p->adjustments()->create(['type' => 'pause', 'plan_week' => $week, 'effective_date' => $today->format('Y-m-d')]);
+            $p->update(['status' => 'paused', 'paused_at' => $today->format('Y-m-d')]);
+        });
+    }
+
+    /** Retoma la semana pausada desde el lunes de la semana actual. */
+    public function resume(UserProgram $p, CarbonImmutable $today): void
+    {
+        abort_unless($p->status === 'paused', 422, 'El plan no está en pausa.');
+        $pause = $p->adjustments()->where('type', 'pause')->latest('id')->firstOrFail();
+        $monday = PlanCalendar::monday($today);
+        $shift = $this->calendar($p)->shiftToMake($monday, $pause->plan_week);
+
+        DB::transaction(function () use ($p, $pause, $monday, $shift) {
+            $p->adjustments()->create([
+                'type' => 'resume', 'plan_week' => $pause->plan_week,
+                'effective_date' => $monday->format('Y-m-d'), 'shift_weeks' => $shift,
+            ]);
+            $p->update(['status' => 'active', 'paused_at' => null]);
+        });
+    }
+
+    public function skipBlock(UserProgram $p, CarbonImmutable $today): void
+    {
+        $shape = $this->shape($p->template);
+        $target = PlanPosition::skipTarget(PlanPosition::at($this->activeWeek($p, $today), $shape), $shape);
+        abort_if($target === null, 422, 'Desde esta semana no hay bloque al que saltar.');
+
+        $monday = PlanCalendar::monday($today);
+        $p->adjustments()->create([
+            'type' => 'skip_block', 'plan_week' => $target, 'effective_date' => $monday->format('Y-m-d'),
+            'shift_weeks' => $this->calendar($p)->shiftToMake($monday, $target),
+        ]);
+    }
+
+    /** Cambia el lunes de inicio de un macrociclo que aún no empezó (y corre los siguientes). */
+    public function moveMacro(UserProgram $p, int $macro, CarbonImmutable $newStart, CarbonImmutable $today): void
+    {
+        abort_unless($p->status === 'active', 422, 'El plan no está activo.');
+        $shape = $this->shape($p->template);
+        abort_unless($macro >= 1 && $macro <= $shape['macro_count'], 422, 'Ese macrociclo no existe.');
+        $todayMonday = PlanCalendar::monday($today);
+        abort_unless($newStart->gt($todayMonday), 422, 'La nueva fecha debe ser un lunes futuro.');
+
+        $cal = $this->calendar($p);
+        if ($macro === 1) {
+            abort_unless($cal->weekAt($today)['status'] === 'not_started' && $p->adjustments()->doesntExist(),
+                422, 'El primer macrociclo ya empezó.');
+            $p->update(['start_date' => $newStart->format('Y-m-d')]);
+            return;
+        }
+
+        $first = PlanPosition::firstWeekOfMacro($macro, $shape);
+        $old = $cal->mondayOfWeek($first);
+        abort_unless($old && $old->gt($todayMonday), 422, 'Solo se pueden mover macrociclos que aún no empezaron.');
+        if ($newStart->lt($old)) {
+            $before = $cal->weekAt($newStart);
+            abort_unless($before['status'] === 'active' && $before['plan_week'] >= $first - 1,
+                422, 'No se puede adelantar el macrociclo antes de que termine el anterior.');
+        }
+
+        $p->adjustments()->create([
+            'type' => 'move', 'plan_week' => $first, 'effective_date' => $newStart->format('Y-m-d'),
+            'shift_weeks' => $cal->shiftToMake($newStart, $first),
+            'meta' => $newStart->gt($old) ? ['gap_from' => $old->format('Y-m-d')] : null,
+        ]);
+    }
+
+    /** El plan actual queda terminado (con sus vínculos) y empieza uno nuevo este lunes. */
+    public function restart(UserProgram $p, CarbonImmutable $today): UserProgram
+    {
+        return DB::transaction(function () use ($p, $today) {
+            $p->update(['status' => 'finished', 'finished_at' => now()]);
+            return UserProgram::create([
+                'user_id' => $p->user_id, 'program_template_id' => $p->program_template_id,
+                'start_date' => PlanCalendar::monday($today)->format('Y-m-d'), 'status' => 'active',
+            ]);
+        });
+    }
+
+    /** Las sesiones se conservan: solo pierden el vínculo con el plan. */
+    public function deactivate(UserProgram $p): void
+    {
+        DB::transaction(function () use ($p) {
+            Workout::where('user_program_id', $p->id)->update(['user_program_id' => null]);
+            $p->update(['status' => 'deactivated', 'finished_at' => now()]);
+        });
+    }
 }

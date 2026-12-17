@@ -42,4 +42,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('program', [ProgramController::class, 'store']);
     Route::get('program/today', [ProgramController::class, 'today']);
     Route::get('program/weeks/{week}', [ProgramController::class, 'week'])->whereNumber('week');
+    Route::delete('program', [ProgramController::class, 'destroy']);
+    Route::post('program/pause', [ProgramController::class, 'pause']);
+    Route::post('program/resume', [ProgramController::class, 'resume']);
+    Route::post('program/skip-block', [ProgramController::class, 'skipBlock']);
+    Route::post('program/move', [ProgramController::class, 'move']);
+    Route::post('program/restart', [ProgramController::class, 'restart']);
 });

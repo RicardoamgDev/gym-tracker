@@ -79,4 +79,48 @@ class ProgramController extends Controller
     {
         return $this->programs->week($this->mine($request), $week, $this->todayDate());
     }
+
+    public function pause(Request $request)
+    {
+        $p = $this->mine($request);
+        $this->programs->pause($p, $this->todayDate());
+        return $this->respond($p);
+    }
+
+    public function resume(Request $request)
+    {
+        $p = $this->mine($request);
+        $this->programs->resume($p, $this->todayDate());
+        return $this->respond($p);
+    }
+
+    public function skipBlock(Request $request)
+    {
+        $p = $this->mine($request);
+        $this->programs->skipBlock($p, $this->todayDate());
+        return $this->respond($p);
+    }
+
+    public function move(Request $request)
+    {
+        $data = $request->validate([
+            'macro'      => 'required|integer|min:1',
+            'start_date' => 'required|date_format:Y-m-d',
+        ]);
+        $p = $this->mine($request);
+        $this->programs->moveMacro($p, (int) $data['macro'], $this->mondayOrFail($data['start_date']), $this->todayDate());
+        return $this->respond($p);
+    }
+
+    public function restart(Request $request)
+    {
+        $new = $this->programs->restart($this->mine($request), $this->todayDate());
+        return $this->respond($new);
+    }
+
+    public function destroy(Request $request)
+    {
+        $this->programs->deactivate($this->mine($request));
+        return response()->noContent();
+    }
 }
