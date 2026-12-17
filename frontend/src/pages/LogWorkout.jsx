@@ -8,7 +8,7 @@ import {
   EditOutlined, ClockCircleOutlined, CalendarOutlined, RightOutlined,
   HistoryOutlined, TrophyOutlined, RiseOutlined,
 } from '@ant-design/icons'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { Exercises, MuscleGroups, Workouts } from '../api/client.js'
 import { startOfWeek, workoutVolume, groupByExercise } from '../utils/week.js'
@@ -17,6 +17,7 @@ import { useRestTimer, RestTimerBar } from '../components/RestTimer.jsx'
 import { BRAND } from '../theme/tokens.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { focusNextOnEnter } from '../utils/formNav.js'
+import PlanSessionLogger from '../components/program/PlanSessionLogger.jsx'
 
 /**
  * Campo numérico con −/+ grandes para el pulgar: en el gimnasio se ajusta de
@@ -38,7 +39,13 @@ function Stepper({ value, onChange, step, min = 0, max, inputMode = 'decimal' })
   )
 }
 
+// Con ?plan=1 se registra la sesión sugerida del plan; sin él, el registro libre de siempre.
 export default function LogWorkout() {
+  const [params] = useSearchParams()
+  return params.get('plan') ? <PlanSessionLogger /> : <FreeLogWorkout />
+}
+
+function FreeLogWorkout() {
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -173,6 +180,8 @@ export default function LogWorkout() {
       muscle: s.exercise?.muscle_group?.name,
       reps: Number(s.reps),
       weight: Number(s.weight ?? 0),
+      rir: s.rir ?? null,
+      template_item_id: s.template_item_id ?? null,
     })))
     setStep(1)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -297,6 +306,8 @@ export default function LogWorkout() {
       sets: sets.map((s, i) => ({
         exercise_id: s.exercise_id, set_number: i + 1,
         reps: s.reps, weight: s.weight,
+        // Solo las sesiones del plan traen estos campos; las libres se envían igual que antes.
+        ...(s.template_item_id ? { template_item_id: s.template_item_id, rir: s.rir ?? null } : {}),
       })),
     }
     // Se calcula antes de guardar: el historial cargado aún no incluye esta sesión
@@ -513,22 +524,29 @@ export default function LogWorkout() {
             renderItem={w => (
               <List.Item
                 actions={[
-                  <Button key="e" type="text" size="small" icon={<EditOutlined />}
-                    onClick={() => startEdit(w)} />,
+                  // Las sesiones de actividad (sin series) no se editan con el editor libre
+                  w.type !== 'activity' && (
+                    <Button key="e" type="text" size="small" icon={<EditOutlined />}
+                      onClick={() => startEdit(w)} />
+                  ),
                   <Popconfirm key="d" title="¿Borrar sesión?" onConfirm={async () => {
                     await Workouts.remove(w.id); loadAll(); message.success('Borrado')
                   }}>
                     <Button type="text" danger size="small" icon={<DeleteOutlined />} />
                   </Popconfirm>,
-                ]}
+                ].filter(Boolean)}
               >
                 <List.Item.Meta
                   title={w.name || dayjs(w.date).format('DD/MM/YYYY')}
                   description={
                     <span style={{ fontSize: 12 }}>
-                      {dayjs(w.date).format('ddd DD/MM')} · {w.sets?.length || 0} series ·{' '}
-                      {workoutVolume(w)} kg
-                      {w.duration_minutes ? ` · ${w.duration_minutes} min` : ''}
+                      {dayjs(w.date).format('ddd DD/MM')} ·{' '}
+                      {w.type === 'activity'
+                        ? `Actividad · ${w.duration_minutes ?? 0} min`
+                        : <>
+                          {w.sets?.length || 0} series · {workoutVolume(w)} kg
+                          {w.duration_minutes ? ` · ${w.duration_minutes} min` : ''}
+                        </>}
                     </span>
                   }
                 />

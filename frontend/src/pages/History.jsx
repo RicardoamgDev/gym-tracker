@@ -91,25 +91,35 @@ export default function History() {
             renderItem={w => (
               <List.Item
                 actions={[
-                  <Button key="e" type="text" size="small" icon={<EditOutlined />}
-                    onClick={() => navigate('/log', { state: { editId: w.id } })} />,
+                  w.type !== 'activity' && (
+                    <Button key="e" type="text" size="small" icon={<EditOutlined />}
+                      onClick={() => navigate('/log', { state: { editId: w.id } })} />
+                  ),
                   <Popconfirm key="d" title="¿Borrar sesión?" onConfirm={async () => {
                     await Workouts.remove(w.id); load(); message.success('Borrado')
                   }}>
                     <Button type="text" danger size="small" icon={<DeleteOutlined />} />
                   </Popconfirm>,
-                ]}
+                ].filter(Boolean)}
               >
                 <List.Item.Meta
-                  title={w.name || dayjs(w.date).format('DD/MM/YYYY')}
+                  title={
+                    <span>
+                      {w.name || dayjs(w.date).format('DD/MM/YYYY')}
+                      {w.user_program_id && w.program_week && (
+                        <Tag color="gold" style={{ marginInlineStart: 6 }}>Plan · S{w.program_week}</Tag>
+                      )}
+                    </span>
+                  }
                   description={
                     <Collapse ghost size="small" items={[{
                       key: '1',
                       label: (
                         <span style={{ fontSize: 12 }}>
-                          {dayjs(w.date).format('ddd DD/MM')} · {w.sets?.length || 0} series ·{' '}
-                          {workoutVolume(w)} kg
-                          {w.duration_minutes ? ` · ${w.duration_minutes} min` : ''}
+                          {dayjs(w.date).format('ddd DD/MM')} ·{' '}
+                          {w.type === 'activity'
+                            ? `Actividad · ${w.duration_minutes ?? 0} min`
+                            : <>{w.sets?.length || 0} series · {workoutVolume(w)} kg{w.duration_minutes ? ` · ${w.duration_minutes} min` : ''}</>}
                         </span>
                       ),
                       children: (
