@@ -8,6 +8,7 @@ import {
   PieChart, Pie, Cell, CartesianGrid,
 } from 'recharts'
 import { Stats } from '../api/client.js'
+import TodayCard from '../components/program/TodayCard.jsx'
 import { muscleColor, BRAND } from '../theme/tokens.js'
 import { EmptyState, LoadingState, ErrorState } from '../components/States.jsx'
 
@@ -21,7 +22,7 @@ function StatChip({ icon, tint = BRAND }) {
   )
 }
 
-export default function Dashboard() {
+function DashboardStats() {
   const [weekly, setWeekly] = useState([])
   const [muscle, setMuscle] = useState([])
   const [status, setStatus] = useState('loading') // loading | ok | error
@@ -161,6 +162,16 @@ export default function Dashboard() {
           </Card>
         </Col>
       </Row>
+    </>
+  )
+}
+
+// La tarjeta "Hoy" solo aparece con un plan activo o en pausa.
+export default function Dashboard() {
+  return (
+    <>
+      <TodayCard />
+      <DashboardStats />
     </>
   )
 }
