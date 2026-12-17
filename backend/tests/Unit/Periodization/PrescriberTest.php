@@ -82,4 +82,18 @@ class PrescriberTest extends TestCase
         $last = [['weight' => 160, 'reps' => 6, 'rir' => 2], ['weight' => 165, 'reps' => 6, 'rir' => 2]];
         $this->assertSame(165.0, Prescriber::prescribe($belt, $this->pos(1), null, $last)['target_weight']);
     }
+
+    public function test_contactos_nulos_sin_reps_max(): void
+    {
+        $jump = ['exercise_name' => 'Salto', 'role' => 'plyo', 'progression' => 'none', 'deload_rule' => 'scale', 'sets' => 3];
+        $this->assertNull(Prescriber::prescribe($jump, $this->pos(1))['contacts']);
+    }
+
+    public function test_doble_progresion_no_sube_en_descarga(): void
+    {
+        $acc = ['exercise_name' => 'Remo', 'role' => 'accessory', 'progression' => 'double', 'deload_rule' => 'scale',
+                'sets' => 3, 'reps_min' => 8, 'reps_max' => 10, 'rir_min' => 2, 'rir_max' => 2];
+        $all = [['weight' => 60, 'reps' => 10, 'rir' => 2], ['weight' => 60, 'reps' => 10, 'rir' => 2]];
+        $this->assertSame(60.0, Prescriber::prescribe($acc, $this->pos(4), null, $all)['target_weight']);
+    }
 }

@@ -88,4 +88,37 @@ class PlanCalendarTest extends TestCase
         $c = $this->cal([$this->adj('move', 14, '2027-03-29', $shift)]);
         $this->assertSame(14, $this->week($c, '2027-03-29')['plan_week']);
     }
+
+    public function test_ajuste_con_fecha_a_mitad_de_semana_aplica_desde_su_lunes(): void
+    {
+        $shift = $this->cal()->shiftToMake(CarbonImmutable::parse('2027-01-11'), 5);
+        $c = $this->cal([$this->adj('skip_block', 5, '2027-01-13', $shift)]); // miércoles
+        foreach (['2027-01-11', '2027-01-12', '2027-01-13'] as $d) {
+            $this->assertSame(5, $this->week($c, $d)['plan_week'], $d);
+        }
+        $this->assertSame(1, $this->week($c, '2027-01-10')['plan_week']);
+    }
+
+    public function test_mover_el_macro_2_desplaza_tambien_los_macros_3_y_4(): void
+    {
+        $base = $this->cal();
+        $shift = $base->shiftToMake(CarbonImmutable::parse('2027-04-19'), 14);
+        $c = $this->cal([$this->adj('move', 14, '2027-04-19', $shift, ['gap_from' => '2027-04-05'])]);
+        foreach ([27, 40] as $w) {
+            $this->assertSame(
+                $base->mondayOfWeek($w)->addWeeks(2)->format('Y-m-d'),
+                $c->mondayOfWeek($w)->format('Y-m-d'),
+                "semana $w"
+            );
+        }
+    }
+
+    public function test_una_pausa_posterior_prevalece_sobre_el_hueco_de_un_move(): void
+    {
+        $c = $this->cal([
+            $this->adj('move', 14, '2027-04-19', 2, ['gap_from' => '2027-04-05']),
+            $this->adj('pause', 13, '2027-04-07', 0),
+        ]);
+        $this->assertSame(['status' => 'paused', 'plan_week' => 13], $this->week($c, '2027-04-12'));
+    }
 }

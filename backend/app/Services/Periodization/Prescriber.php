@@ -32,13 +32,13 @@ final class Prescriber
         $pct = self::pct($item, $pos);
         $weight = match ($item['progression'] ?? 'none') {
             'percent' => ($oneRm && $pct) ? self::round25($oneRm * $pct / 100) : null,
-            'double'  => self::doubleProgression($item, $lastSets),
+            'double'  => self::doubleProgression($item, $lastSets, (bool) $pos['is_deload']),
             'fixed'   => self::lastWeight($lastSets),
             default   => null,
         };
 
         $contacts = null;
-        if (($item['role'] ?? null) === 'plyo' && $sets !== null) {
+        if (($item['role'] ?? null) === 'plyo' && $sets !== null && isset($item['reps_max'])) {
             $contacts = $sets * (int) ($item['reps_max'] ?? 0) * (int) ($item['contacts_per_rep'] ?? 1)
                 * (!empty($item['per_side']) ? 2 : 1);
         }
@@ -87,11 +87,11 @@ final class Prescriber
         return (float) max(array_map(fn ($s) => (float) $s['weight'], $last));
     }
 
-    private static function doubleProgression(array $item, ?array $last): ?float
+    private static function doubleProgression(array $item, ?array $last, bool $isDeload = false): ?float
     {
         $w = self::lastWeight($last);
-        if ($w === null) {
-            return null;
+        if ($w === null || $isDeload) {
+            return $w;
         }
         $top = $item['reps_max'] ?? null;
         $rir = $item['rir_min'] ?? null;

@@ -56,4 +56,16 @@ class PlanPositionTest extends TestCase
         $this->assertNull($target(13));      // transición
         $this->assertSame(18, $target(15));  // macro 2
     }
+
+    public function test_semana_fuera_de_rango_lanza_excepcion(): void
+    {
+        foreach ([0, 53] as $w) {
+            try {
+                PlanPosition::at($w, $this->shape);
+                $this->fail("semana $w debió fallar");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertTrue(true);
+            }
+        }
+    }
 }

@@ -49,11 +49,18 @@ final class PlanCalendar
     {
         $shift = 0;
         foreach ($this->adjustments as $a) {
-            if ($a['type'] !== 'pause' && CarbonImmutable::parse($a['effective_date'])->lte($d)) {
+            if ($a['type'] !== 'pause' && self::effective($a)->lte($d)) {
                 $shift += (int) $a['shift_weeks'];
             }
         }
         return $shift;
+    }
+
+    /** Fecha desde la que rige un ajuste: la pausa su día real; el resto, el lunes de esa semana. */
+    private static function effective(array $a): CarbonImmutable
+    {
+        $d = CarbonImmutable::parse($a['effective_date']);
+        return $a['type'] === 'pause' ? $d : self::monday($d);
     }
 
     /** @return array{status:string,plan_week:?int} status: active | paused | not_started | finished */
@@ -62,7 +69,7 @@ final class PlanCalendar
         $d = self::day($date);
         $paused = null;
         foreach ($this->adjustments as $a) {
-            $eff = CarbonImmutable::parse($a['effective_date']);
+            $eff = self::effective($a);
             if ($a['type'] === 'pause') {
                 if ($eff->lte($d)) {
                     $paused = (int) $a['plan_week'];
@@ -71,13 +78,17 @@ final class PlanCalendar
                 if ($eff->lte($d)) {
                     $paused = null;
                 }
-            } elseif (!empty($a['meta']['gap_from'])
-                && CarbonImmutable::parse($a['meta']['gap_from'])->lte($d) && $eff->gt($d)) {
-                return ['status' => 'active', 'plan_week' => (int) $a['plan_week'] - 1];
             }
         }
         if ($paused !== null) {
             return ['status' => 'paused', 'plan_week' => $paused];
+        }
+        // Hueco de un "mover": solo cuenta si el plan no está pausado.
+        foreach ($this->adjustments as $a) {
+            if ($a['type'] !== 'pause' && $a['type'] !== 'resume' && !empty($a['meta']['gap_from'])
+                && CarbonImmutable::parse($a['meta']['gap_from'])->lte($d) && self::effective($a)->gt($d)) {
+                return ['status' => 'active', 'plan_week' => (int) $a['plan_week'] - 1];
+            }
         }
 
         $week = $this->baseWeek(self::monday($d)) - $this->shiftAt($d);

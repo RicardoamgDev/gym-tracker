@@ -28,6 +28,9 @@ final class PlanPosition
 
     public static function at(int $planWeek, array $shape): array
     {
+        if ($planWeek < 1 || $planWeek > self::totalWeeks($shape)) {
+            throw new \InvalidArgumentException("Semana del plan fuera de rango: $planWeek");
+        }
         $cycle = self::cycle($shape);
         $inMacro = ($planWeek - 1) % $cycle + 1;
         $base = [
@@ -45,7 +48,7 @@ final class PlanPosition
                 $wb = $inMacro - $start;
                 $deload = $b['deload_week'] ?? null;
                 return array_merge($base, [
-                    'block'         => $b['position'],
+                    'block'         => (int) $b['position'],
                     'week_in_block' => $wb,
                     'load_weeks'    => $deload ? $deload - 1 : $b['weeks'],
                     'is_deload'     => $deload !== null && $wb === $deload,
@@ -68,7 +71,7 @@ final class PlanPosition
         $start = 0;
         $last = array_key_last($shape['blocks']);
         foreach ($shape['blocks'] as $i => $b) {
-            if ($b['position'] === $pos['block']) {
+            if ((int) $b['position'] === (int) $pos['block']) {
                 return $i === $last
                     ? $macroStart + $shape['weeks_per_macro']
                     : $macroStart + $start + $b['weeks'] + 1;
