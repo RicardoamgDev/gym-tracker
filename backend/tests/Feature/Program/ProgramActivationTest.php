@@ -72,4 +72,18 @@ class ProgramActivationTest extends TestCase
 
         $this->actingAs($beto)->getJson('/api/program')->assertOk()->assertExactJson(['program' => null]);
     }
+
+    public function test_activar_no_crea_categorias_globales(): void
+    {
+        $this->travelTo('2027-01-04 10:00');
+        $user = User::factory()->create();
+        MuscleGroup::where('user_id', null)->where('name', 'Piernas')->delete();
+        $globals = MuscleGroup::whereNull('user_id')->count();
+
+        $this->activate($user)->assertCreated();
+
+        $this->assertSame($globals, MuscleGroup::whereNull('user_id')->count());
+        $this->assertNotNull(MuscleGroup::where('user_id', $user->id)->where('name', 'Piernas')->first());
+        $this->assertSame(0, Exercise::where('user_id', $user->id)->whereDoesntHave('muscleGroup')->count());
+    }
 }

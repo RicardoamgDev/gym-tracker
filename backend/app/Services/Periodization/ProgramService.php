@@ -183,7 +183,10 @@ class ProgramService
             if (isset($map[$key])) {
                 continue;
             }
-            $group = MuscleGroup::firstOrCreate(['name' => $item->muscle_group ?? 'Core', 'user_id' => null]);
+            // Nunca se crean categorías globales: se usa la global del mismo nombre o una propia.
+            $groupName = $item->muscle_group ?? 'Core';
+            $group = MuscleGroup::whereNull('user_id')->where('name', $groupName)->first()
+                ?? MuscleGroup::firstOrCreate(['name' => $groupName, 'user_id' => $user->id]);
             try {
                 $ex = Exercise::create([
                     'user_id' => $user->id, 'muscle_group_id' => $group->id,
@@ -360,6 +363,7 @@ class ProgramService
         return collect($this->prescribeDay($p, $pos, $day, $date, $excludeWorkout))
             ->mapWithKeys(fn ($rx) => [$rx['template_item_id'] => [
                 'target_reps'   => $rx['reps_max'],
+                'target_reps_min' => $rx['reps_min'],
                 'target_weight' => $rx['target_weight'],
                 'target_rir'    => $rx['rir_min'],
                 'target_pct'    => $rx['target_pct'],

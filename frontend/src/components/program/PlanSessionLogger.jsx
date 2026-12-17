@@ -11,7 +11,7 @@ const blankSets = (it) => Array.from({ length: it.sets || 1 }, () => ({
   weight: it.target_weight ?? null, reps: it.reps_max ?? null, rir: null,
 }))
 
-function SavedSummary({ workout, skipped, replacedIds, onDone }) {
+function SavedSummary({ workout, skipped, itemExercise, onDone }) {
   return (
     <Card title="Sesión guardada">
       {workout.type === 'activity'
@@ -28,7 +28,7 @@ function SavedSummary({ workout, skipped, replacedIds, onDone }) {
                   </span>
                 )}
                 {tag && <Tag color={tag.color}>{tag.label}</Tag>}
-                {!tag && replacedIds.includes(s.exercise_id) && <Tag>Reemplazado</Tag>}
+                {s.template_item_id != null && itemExercise[s.template_item_id] != null && itemExercise[s.template_item_id] !== s.exercise_id && <Tag>Reemplazado</Tag>}
               </span>
             </div>
           )
@@ -80,7 +80,7 @@ export default function PlanSessionLogger() {
   if (status === 'error') return <ErrorState onRetry={load} />
   if (saved) {
     return <SavedSummary workout={saved} skipped={rows.filter(r => r.skipped).map(r => r.item.exercise_name)}
-      replacedIds={rows.filter(r => !r.skipped && r.item.exercise_id && r.exercise_id !== r.item.exercise_id).map(r => r.exercise_id)} onDone={() => navigate('/')} />
+      itemExercise={Object.fromEntries(rows.map(r => [r.item.template_item_id, r.item.exercise_id]))} onDone={() => navigate('/')} />
   }
   if (today.status !== 'session') {
     return (
@@ -100,8 +100,8 @@ export default function PlanSessionLogger() {
   const save = async () => {
     const sets = isActivity ? [] : rows.filter(r => !r.skipped).flatMap(r => r.sets.filter(s => s.reps).map(s => ({
       exercise_id: r.exercise_id,
-      // Con otro ejercicio la serie se guarda como reemplazo, sin objetivo del plan
-      ...(r.item.exercise_id != null && r.exercise_id === r.item.exercise_id ? { template_item_id: r.item.template_item_id } : {}),
+      // También con otro ejercicio: la serie sigue siendo de ese ítem del plan
+      template_item_id: r.item.template_item_id,
       reps: s.reps, weight: s.weight ?? 0, rir: s.rir ?? null,
     })))
     if (!isActivity && sets.length === 0) return message.warning('Registra al menos una serie')

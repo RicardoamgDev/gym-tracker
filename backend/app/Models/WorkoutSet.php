@@ -8,7 +8,7 @@ class WorkoutSet extends Model
 {
     protected $fillable = [
         'workout_id', 'exercise_id', 'set_number', 'reps', 'weight',
-        'rir', 'template_item_id', 'target_reps', 'target_weight', 'target_rir', 'target_pct',
+        'rir', 'template_item_id', 'target_reps', 'target_reps_min', 'target_weight', 'target_rir', 'target_pct',
     ];
     protected $casts = ['weight' => 'float', 'target_weight' => 'float', 'target_pct' => 'float'];
 

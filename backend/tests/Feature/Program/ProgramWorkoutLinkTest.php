@@ -5,6 +5,7 @@ namespace Tests\Feature\Program;
 use App\Models\ExerciseMax;
 use App\Models\TemplateItem;
 use App\Models\User;
+use App\Models\UserProgram;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -143,12 +144,77 @@ class ProgramWorkoutLinkTest extends TestCase
             ->assertOk()->assertJsonPath('type', 'activity');
     }
 
-    public function test_un_item_con_otro_ejercicio_es_rechazado(): void
+    public function test_un_ejercicio_reemplazado_conserva_el_item_sin_peso_objetivo(): void
     {
         $b = $this->bench();
         $squat = $this->exerciseId($this->user, 'Sentadilla');
         $this->actingAs($this->user)->postJson('/api/workouts', $this->payload([
             'sets' => [['exercise_id' => $squat, 'template_item_id' => $b['template_item_id'], 'reps' => 5, 'weight' => 85]],
-        ]))->assertStatus(422)->assertJsonValidationErrors('sets');
+        ]))->assertCreated()
+          ->assertJsonPath('sets.0.exercise_id', $squat)
+          ->assertJsonPath('sets.0.template_item_id', $b['template_item_id'])
+          ->assertJsonPath('sets.0.target_weight', null)
+          ->assertJsonPath('sets.0.target_reps', 5)
+          ->assertJsonPath('sets.0.target_rir', 2);
+    }
+
+    public function test_guarda_el_minimo_del_rango_de_repeticiones(): void
+    {
+        $b = $this->bench();
+        $min = TemplateItem::find($b['template_item_id'])->reps_min;
+        $r = $this->actingAs($this->user)->postJson('/api/workouts', $this->payload())->assertCreated();
+        $r->assertJsonPath('sets.0.target_reps_min', $min);
+
+        $id = $r->json('id');
+        $this->actingAs($this->user)->putJson("/api/workouts/$id", [
+            'date' => '2027-01-04',
+            'sets' => [['exercise_id' => $b['exercise_id'], 'reps' => 6, 'weight' => 85]],
+        ])->assertOk()->assertJsonPath('sets.0.target_reps_min', $min);
+    }
+
+    public function test_editar_una_sesion_de_un_plan_desactivado_conserva_sus_objetivos(): void
+    {
+        $id = $this->actingAs($this->user)->postJson('/api/workouts', $this->payload())->json('id');
+        $b = $this->bench();
+        $this->actingAs($this->user)->deleteJson('/api/program')->assertSuccessful();
+
+        $this->actingAs($this->user)->putJson("/api/workouts/$id", [
+            'date' => '2027-01-04', 'name' => 'Editada',
+            'sets' => [['exercise_id' => $b['exercise_id'], 'reps' => 6, 'weight' => 85]],
+        ])->assertOk()
+          ->assertJsonPath('user_program_id', null)
+          ->assertJsonPath('program_week', 1)
+          ->assertJsonPath('template_day_id', $this->today['day']['id'])
+          ->assertJsonPath('sets.0.template_item_id', $b['template_item_id'])
+          ->assertJsonPath('sets.0.target_weight', fn ($v) => (float) $v === 85.0)
+          ->assertJsonPath('sets.0.target_rir', 2);
+
+        $this->actingAs($this->user)->putJson("/api/workouts/$id", [
+            'date' => '2027-01-04', 'user_program_id' => null,
+            'sets' => [['exercise_id' => $b['exercise_id'], 'reps' => 6, 'weight' => 85]],
+        ])->assertOk()
+          ->assertJsonPath('program_week', null)
+          ->assertJsonPath('sets.0.template_item_id', null)
+          ->assertJsonPath('sets.0.target_weight', null);
+    }
+
+    public function test_solo_se_vincula_a_un_plan_activo_o_en_pausa(): void
+    {
+        $this->actingAs($this->user)->deleteJson('/api/program')->assertSuccessful();
+        $this->actingAs($this->user)->postJson('/api/workouts', $this->payload())
+            ->assertStatus(422)->assertJsonValidationErrors('user_program_id');
+    }
+
+    public function test_editar_una_sesion_vinculada_funciona_con_el_plan_finalizado(): void
+    {
+        $id = $this->actingAs($this->user)->postJson('/api/workouts', $this->payload())->json('id');
+        $b = $this->bench();
+        UserProgram::where('id', $this->today['program_id'])->update(['status' => 'finished']);
+
+        $this->actingAs($this->user)->putJson("/api/workouts/$id", [
+            'date' => '2027-01-04',
+            'sets' => [['exercise_id' => $b['exercise_id'], 'reps' => 6, 'weight' => 85]],
+        ])->assertOk()->assertJsonPath('user_program_id', $this->today['program_id'])
+          ->assertJsonPath('sets.0.target_weight', fn ($v) => (float) $v === 85.0);
     }
 }

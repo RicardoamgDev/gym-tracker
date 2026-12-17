@@ -120,20 +120,26 @@ class WorkoutController extends Controller
      * conserva el que ya tenía la sesión. Devuelve también los objetivos de
      * cada ítem, que calcula el servidor (lo que mande el cliente se ignora).
      *
-     * @return array{program:UserProgram,week:int,day:TemplateDay,targets:array}|null
+     * @return array{program_id:?int,week:?int,day_id:?int,targets:array,exerciseOf:array,sets:array}|null
      */
     private function resolveLink(Request $request, array $data, ?Workout $existing): ?array
     {
         $hasKey = array_key_exists('user_program_id', $data);
         $programId = $hasKey ? $data['user_program_id'] : $existing?->user_program_id;
         if (!$programId) {
-            return null;
+            // Plan desactivado: sin user_program_id en el pedido se conservan los datos del plan.
+            return (!$hasKey && $existing) ? $this->orphanLink($data, $existing) : null;
         }
         $week = $hasKey ? ($data['program_week'] ?? null) : $existing->program_week;
         $dayId = $hasKey ? ($data['template_day_id'] ?? null) : $existing->template_day_id;
 
         $program = UserProgram::where('user_id', $request->user()->id)->find($programId);
         $day = $program ? TemplateDay::where('program_template_id', $program->program_template_id)->find($dayId) : null;
+        // Vincular (user_program_id explícito y distinto del actual) solo a un plan vigente.
+        if ($program && $hasKey && (int) $existing?->user_program_id !== $program->id
+            && !in_array($program->status, ['active', 'paused'], true)) {
+            throw ValidationException::withMessages(['user_program_id' => 'El plan ya no está vigente.']);
+        }
         $total = $program ? PlanPosition::totalWeeks($this->programs->shape($program->template)) : 0;
         if (!$program || !$day || !$week || $week > $total) {
             throw ValidationException::withMessages(['user_program_id' => 'El vínculo con el plan no es válido.']);
@@ -149,10 +155,10 @@ class WorkoutController extends Controller
         $old = $sameSlot ? $existing->sets()->get() : collect();
         foreach ($old->whereNotNull('template_item_id')->unique('template_item_id') as $o) {
             $targets[$o->template_item_id] = [
-                'target_reps' => $o->target_reps, 'target_weight' => $o->target_weight,
+                'target_reps' => $o->target_reps, 'target_reps_min' => $o->target_reps_min,
+                'target_weight' => $o->target_weight,
                 'target_rir' => $o->target_rir, 'target_pct' => $o->target_pct,
             ];
-            $exerciseOf[$o->template_item_id] = $o->exercise_id;
         }
 
         $sets = [];
@@ -165,17 +171,44 @@ class WorkoutController extends Controller
                 $itemId = $prev?->template_item_id;
                 $set['template_item_id'] = $itemId;
             }
-            if ($itemId) {
-                if (!array_key_exists($itemId, $targets)) {
-                    throw ValidationException::withMessages(['sets' => 'Hay ejercicios que no son de esta sesión del plan.']);
-                }
-                if ((int) $exerciseOf[$itemId] !== (int) $set['exercise_id']) {
-                    throw ValidationException::withMessages(['sets' => 'Un ejercicio no corresponde a su lugar en el plan.']);
-                }
+            if ($itemId && !array_key_exists($itemId, $targets)) {
+                throw ValidationException::withMessages(['sets' => 'Hay ejercicios que no son de esta sesión del plan.']);
             }
             $sets[] = $set;
         }
-        return ['program' => $program, 'week' => (int) $week, 'day' => $day, 'targets' => $targets, 'sets' => $sets];
+        return ['program_id' => $program->id, 'week' => (int) $week, 'day_id' => $day->id,
+            'targets' => $targets, 'exerciseOf' => $exerciseOf, 'sets' => $sets];
+    }
+
+    /**
+     * Sesión cuyo plan se desactivó: conserva semana, día y objetivos guardados
+     * (por ejercicio y número de serie), sin vínculo con ningún plan.
+     */
+    private function orphanLink(array $data, Workout $existing): ?array
+    {
+        $old = $existing->sets()->whereNotNull('template_item_id')->get();
+        if (!$existing->program_week && $old->isEmpty()) {
+            return null;
+        }
+        $targets = [];
+        $exerciseOf = [];
+        foreach ($old->unique('template_item_id') as $o) {
+            $targets[$o->template_item_id] = [
+                'target_reps' => $o->target_reps, 'target_reps_min' => $o->target_reps_min,
+                'target_weight' => $o->target_weight,
+                'target_rir' => $o->target_rir, 'target_pct' => $o->target_pct,
+            ];
+            $exerciseOf[$o->template_item_id] = $o->exercise_id;
+        }
+        $sets = [];
+        foreach ($data['sets'] ?? [] as $i => $set) {
+            $prev = $old->first(fn ($o) => (int) $o->exercise_id === (int) $set['exercise_id']
+                && (int) $o->set_number === (int) ($set['set_number'] ?? $i + 1));
+            $set['template_item_id'] = $prev?->template_item_id;
+            $sets[] = $set;
+        }
+        return ['program_id' => null, 'week' => $existing->program_week, 'day_id' => $existing->template_day_id,
+            'targets' => $targets, 'exerciseOf' => $exerciseOf, 'sets' => $sets];
     }
 
     private function attributes(array $data, ?array $link, ?Workout $existing): array
@@ -188,9 +221,9 @@ class WorkoutController extends Controller
             'ended_at'         => $data['ended_at'] ?? null,
             'duration_minutes' => $data['duration_minutes'] ?? null,
             'notes'            => $data['notes'] ?? null,
-            'user_program_id'  => $link['program']->id ?? null,
+            'user_program_id'  => $link['program_id'] ?? null,
             'program_week'     => $link['week'] ?? null,
-            'template_day_id'  => $link['day']->id ?? null,
+            'template_day_id'  => $link['day_id'] ?? null,
         ];
     }
 
@@ -198,7 +231,11 @@ class WorkoutController extends Controller
     {
         foreach ($sets as $i => $set) {
             $itemId = $set['template_item_id'] ?? null;
-            $target = ($link && $itemId) ? $link['targets'][$itemId] : null;
+            $target = ($link && $itemId) ? ($link['targets'][$itemId] ?? null) : null;
+            // El peso objetivo es del ejercicio del plan: con otro ejercicio no aplica.
+            if ($target && (int) ($link['exerciseOf'][$itemId] ?? $set['exercise_id']) !== (int) $set['exercise_id']) {
+                $target['target_weight'] = null;
+            }
             $workout->sets()->create(array_merge([
                 'exercise_id'      => $set['exercise_id'],
                 'set_number'       => $set['set_number'] ?? ($i + 1),

@@ -51,7 +51,8 @@ export function compareSet(s) {
   const reps = Number(s.reps)
   const w = Number(s.weight)
   const tw = s.target_weight == null ? null : Number(s.target_weight)
-  if (reps < s.target_reps || (tw != null && w < tw)) return 'below'
+  const minReps = s.target_reps_min ?? s.target_reps
+  if (reps < minReps || (tw != null && w < tw)) return 'below'
   if (reps > s.target_reps || (tw != null && w > tw)) return 'above'
   return 'hit'
 }
