@@ -2,13 +2,21 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\TemplateDay;
+use App\Models\UserProgram;
 use App\Models\Workout;
+use App\Services\Periodization\PlanPosition;
+use App\Services\Periodization\ProgramService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class WorkoutController extends Controller
 {
+    public function __construct(private ProgramService $programs) {}
+
     /**
      * Paginado: el historial crece sin límite y no se debe mandar entero.
      *   from    solo sesiones desde esa fecha (incluida), p. ej. la semana actual
@@ -39,17 +47,11 @@ class WorkoutController extends Controller
     public function store(Request $request)
     {
         $data = $this->validateData($request);
+        $link = $this->resolveLink($request, $data, null);
 
-        $workout = DB::transaction(function () use ($request, $data) {
-            $workout = $request->user()->workouts()->create([
-                'name'             => $data['name'] ?? null,
-                'date'             => $data['date'],
-                'started_at'       => $data['started_at'] ?? null,
-                'ended_at'         => $data['ended_at'] ?? null,
-                'duration_minutes' => $data['duration_minutes'] ?? null,
-                'notes'            => $data['notes'] ?? null,
-            ]);
-            $this->syncSets($workout, $data['sets']);
+        $workout = DB::transaction(function () use ($request, $data, $link) {
+            $workout = $request->user()->workouts()->create($this->attributes($data, $link, null));
+            $this->syncSets($workout, $data['sets'] ?? [], $link);
             return $workout;
         });
 
@@ -60,18 +62,12 @@ class WorkoutController extends Controller
     {
         $this->authorizeOwner($request, $workout);
         $data = $this->validateData($request);
+        $link = $this->resolveLink($request, $data, $workout);
 
-        DB::transaction(function () use ($workout, $data) {
-            $workout->update([
-                'name'             => $data['name'] ?? null,
-                'date'             => $data['date'],
-                'started_at'       => $data['started_at'] ?? null,
-                'ended_at'         => $data['ended_at'] ?? null,
-                'duration_minutes' => $data['duration_minutes'] ?? null,
-                'notes'            => $data['notes'] ?? null,
-            ]);
+        DB::transaction(function () use ($workout, $data, $link) {
+            $workout->update($this->attributes($data, $link, $workout));
             $workout->sets()->delete();
-            $this->syncSets($workout, $data['sets']);
+            $this->syncSets($workout, $data['sets'] ?? [], $link);
         });
 
         return $workout->load('sets.exercise.muscleGroup');
@@ -91,32 +87,96 @@ class WorkoutController extends Controller
 
     private function validateData(Request $request): array
     {
+        // Las sesiones de actividad (básquet, zona 2...) no llevan series pero sí duración.
+        $isActivity = $request->input('type') === 'activity';
+
         return $request->validate([
-            'name'                 => 'nullable|string|max:120',
-            'date'                 => 'required|date',
-            'started_at'           => 'nullable|date',
-            'ended_at'             => 'nullable|date|after_or_equal:started_at',
-            'duration_minutes'     => 'nullable|integer|min:0|max:1440',
-            'notes'                => 'nullable|string',
-            'sets'                 => 'required|array|min:1',
+            'type'                  => 'nullable|in:strength,activity',
+            'name'                  => 'nullable|string|max:120',
+            'date'                  => 'required|date',
+            'started_at'            => 'nullable|date',
+            'ended_at'              => 'nullable|date|after_or_equal:started_at',
+            'duration_minutes'      => ['nullable', 'required_if:type,activity', 'integer', 'min:0', 'max:1440'],
+            'notes'                 => 'nullable|string',
+            'user_program_id'       => ['nullable',
+                Rule::exists('user_programs', 'id')->where('user_id', $request->user()->id)],
+            'program_week'          => 'nullable|integer|min:1',
+            'template_day_id'       => 'nullable|integer',
+            'sets'                  => $isActivity ? 'nullable|array' : 'required|array|min:1',
             // Solo ejercicios propios: nunca los de otro usuario ni la plantilla global.
-            'sets.*.exercise_id'   => ['required',
+            'sets.*.exercise_id'    => ['required',
                 Rule::exists('exercises', 'id')->where('user_id', $request->user()->id)],
-            'sets.*.set_number'    => 'nullable|integer|min:1',
-            'sets.*.reps'          => 'required|integer|min:1',
-            'sets.*.weight'        => 'nullable|numeric|min:0',
+            'sets.*.set_number'     => 'nullable|integer|min:1',
+            'sets.*.reps'           => 'required|integer|min:1',
+            'sets.*.weight'         => 'nullable|numeric|min:0',
+            'sets.*.rir'            => 'nullable|integer|min:0|max:10',
+            'sets.*.template_item_id' => 'nullable|integer',
         ]);
     }
 
-    private function syncSets(Workout $workout, array $sets): void
+    /**
+     * Vínculo con el plan. Si el pedido no trae user_program_id, al editar se
+     * conserva el que ya tenía la sesión. Devuelve también los objetivos de
+     * cada ítem, que calcula el servidor (lo que mande el cliente se ignora).
+     *
+     * @return array{program:UserProgram,week:int,day:TemplateDay,targets:array}|null
+     */
+    private function resolveLink(Request $request, array $data, ?Workout $existing): ?array
+    {
+        $hasKey = array_key_exists('user_program_id', $data);
+        $programId = $hasKey ? $data['user_program_id'] : $existing?->user_program_id;
+        if (!$programId) {
+            return null;
+        }
+        $week = $hasKey ? ($data['program_week'] ?? null) : $existing->program_week;
+        $dayId = $hasKey ? ($data['template_day_id'] ?? null) : $existing->template_day_id;
+
+        $program = UserProgram::where('user_id', $request->user()->id)->find($programId);
+        $day = $program ? TemplateDay::where('program_template_id', $program->program_template_id)->find($dayId) : null;
+        $total = $program ? PlanPosition::totalWeeks($this->programs->shape($program->template)) : 0;
+        if (!$program || !$day || !$week || $week > $total) {
+            throw ValidationException::withMessages(['user_program_id' => 'El vínculo con el plan no es válido.']);
+        }
+
+        $targets = $this->programs->targetsFor($program, (int) $week, $day, CarbonImmutable::parse($data['date']), $existing?->id);
+        foreach ($data['sets'] ?? [] as $set) {
+            $itemId = $set['template_item_id'] ?? null;
+            if ($itemId && !array_key_exists($itemId, $targets)) {
+                throw ValidationException::withMessages(['sets' => 'Hay ejercicios que no son de esta sesión del plan.']);
+            }
+        }
+        return ['program' => $program, 'week' => (int) $week, 'day' => $day, 'targets' => $targets];
+    }
+
+    private function attributes(array $data, ?array $link, ?Workout $existing): array
+    {
+        return [
+            'type'             => $data['type'] ?? ($existing?->type ?? 'strength'),
+            'name'             => $data['name'] ?? null,
+            'date'             => $data['date'],
+            'started_at'       => $data['started_at'] ?? null,
+            'ended_at'         => $data['ended_at'] ?? null,
+            'duration_minutes' => $data['duration_minutes'] ?? null,
+            'notes'            => $data['notes'] ?? null,
+            'user_program_id'  => $link['program']->id ?? null,
+            'program_week'     => $link['week'] ?? null,
+            'template_day_id'  => $link['day']->id ?? null,
+        ];
+    }
+
+    private function syncSets(Workout $workout, array $sets, ?array $link): void
     {
         foreach ($sets as $i => $set) {
-            $workout->sets()->create([
-                'exercise_id' => $set['exercise_id'],
-                'set_number'  => $set['set_number'] ?? ($i + 1),
-                'reps'        => $set['reps'],
-                'weight'      => $set['weight'] ?? 0,
-            ]);
+            $itemId = $set['template_item_id'] ?? null;
+            $target = ($link && $itemId) ? $link['targets'][$itemId] : null;
+            $workout->sets()->create(array_merge([
+                'exercise_id'      => $set['exercise_id'],
+                'set_number'       => $set['set_number'] ?? ($i + 1),
+                'reps'             => $set['reps'],
+                'weight'           => $set['weight'] ?? 0,
+                'rir'              => $set['rir'] ?? null,
+                'template_item_id' => $target ? $itemId : null,
+            ], $target ?? []));
         }
     }
 }
