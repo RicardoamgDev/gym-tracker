@@ -173,7 +173,6 @@ export default function LogWorkout() {
       muscle: s.exercise?.muscle_group?.name,
       reps: Number(s.reps),
       weight: Number(s.weight ?? 0),
-      rpe: s.rpe == null ? null : Number(s.rpe),
     })))
     setStep(1)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -218,12 +217,11 @@ export default function LogWorkout() {
     setForm.setFieldsValue({
       weight: v?.weight ?? null,
       reps: v?.reps ?? null,
-      rpe: today?.rpe ?? null,
     })
   }, [pickerOpen, pickExercise, exHist])
 
   const applyHistorySet = (s) => {
-    setForm.setFieldsValue({ weight: s.weight, reps: s.reps, rpe: s.rpe })
+    setForm.setFieldsValue({ weight: s.weight, reps: s.reps })
   }
 
   const addSet = (v) => {
@@ -234,7 +232,6 @@ export default function LogWorkout() {
       muscle: pickExercise.muscle_group?.name,
       reps: v.reps,
       weight: v.weight ?? 0,
-      rpe: v.rpe ?? null,
     }])
     message.success('Serie añadida')
     rest.start()
@@ -299,7 +296,7 @@ export default function LogWorkout() {
       notes: notes.trim() || null,
       sets: sets.map((s, i) => ({
         exercise_id: s.exercise_id, set_number: i + 1,
-        reps: s.reps, weight: s.weight, rpe: s.rpe,
+        reps: s.reps, weight: s.weight,
       })),
     }
     // Se calcula antes de guardar: el historial cargado aún no incluye esta sesión
@@ -475,7 +472,7 @@ export default function LogWorkout() {
                         borderTop: '1px solid rgba(128,128,128,.15)' }}>
                         <span style={{ opacity: 0.6, fontSize: 12 }}>Serie {i + 1}</span>
                         <span style={{ fontWeight: 600 }}>
-                          {s.weight} kg × {s.reps}{s.rpe ? ` · RPE ${s.rpe}` : ''}
+                          {s.weight} kg × {s.reps}
                         </span>
                         <Button type="text" danger size="small" icon={<DeleteOutlined />}
                           onClick={() => setSets(sets.filter(x => x.key !== s.key))} />
@@ -640,7 +637,7 @@ export default function LogWorkout() {
                   )}
                 </div>
                 {pickSuggestion && (
-                  <div onClick={() => applyHistorySet({ ...pickSuggestion, rpe: null })}
+                  <div onClick={() => applyHistorySet(pickSuggestion)}
                     style={{ padding: '8px 10px', marginBottom: 10, borderRadius: 8, cursor: 'pointer',
                       border: `1px dashed ${BRAND}` }}>
                     <div>
@@ -654,7 +651,7 @@ export default function LogWorkout() {
                   {pickHistory[0].sets.map((s, i) => (
                     <Tag key={i} style={{ padding: '4px 10px', fontSize: 14,
                       margin: 0, cursor: 'pointer' }} onClick={() => applyHistorySet(s)}>
-                      {s.weight} kg × {s.reps}{s.rpe ? ` @${s.rpe}` : ''}
+                      {s.weight} kg × {s.reps}
                     </Tag>
                   ))}
                 </div>
@@ -692,10 +689,6 @@ export default function LogWorkout() {
                   <Stepper min={1} step={1} inputMode="numeric" />
                 </Form.Item>
               </div>
-              <Form.Item name="rpe" label="RPE (opcional)" style={{ marginTop: -8 }}>
-                <InputNumber min={1} max={10} step={0.5} size="large" inputMode="decimal"
-                  placeholder="1-10" style={{ width: 120 }} />
-              </Form.Item>
               <Button type="primary" block size="large" icon={<PlusOutlined />}
                 onClick={() => setForm.submit()}>
                 Añadir serie
@@ -718,7 +711,7 @@ export default function LogWorkout() {
                   borderBottom: '1px solid rgba(128,128,128,.15)' }}>
                   <span style={{ opacity: 0.6 }}>Serie {i + 1}</span>
                   <span style={{ fontWeight: 600 }}>
-                    {s.weight} kg × {s.reps}{s.rpe ? ` · RPE ${s.rpe}` : ''}
+                    {s.weight} kg × {s.reps}
                   </span>
                   <Button type="text" danger size="small" icon={<DeleteOutlined />}
                     onClick={() => setSets(sets.filter(x => x.key !== s.key))} />

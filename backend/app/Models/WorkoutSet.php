@@ -6,8 +6,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class WorkoutSet extends Model
 {
-    protected $fillable = ['workout_id', 'exercise_id', 'set_number', 'reps', 'weight', 'rpe'];
-    protected $casts = ['weight' => 'float', 'rpe' => 'float'];
+    protected $fillable = ['workout_id', 'exercise_id', 'set_number', 'reps', 'weight'];
+    protected $casts = ['weight' => 'float'];
 
     protected $appends = ['volume'];
 

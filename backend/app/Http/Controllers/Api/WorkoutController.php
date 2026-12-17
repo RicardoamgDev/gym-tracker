@@ -105,7 +105,6 @@ class WorkoutController extends Controller
             'sets.*.set_number'    => 'nullable|integer|min:1',
             'sets.*.reps'          => 'required|integer|min:1',
             'sets.*.weight'        => 'nullable|numeric|min:0',
-            'sets.*.rpe'           => 'nullable|numeric|min:1|max:10',
         ]);
     }
 
@@ -117,7 +116,6 @@ class WorkoutController extends Controller
                 'set_number'  => $set['set_number'] ?? ($i + 1),
                 'reps'        => $set['reps'],
                 'weight'      => $set['weight'] ?? 0,
-                'rpe'         => $set['rpe'] ?? null,
             ]);
         }
     }

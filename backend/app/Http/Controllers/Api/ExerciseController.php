@@ -84,7 +84,6 @@ class ExerciseController extends Controller
                 'sets'       => $w->sets->map(fn ($s) => [
                     'weight' => (float) $s->weight,
                     'reps'   => (int) $s->reps,
-                    'rpe'    => $s->rpe,
                 ])->values(),
             ]);
 

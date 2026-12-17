@@ -17,9 +17,7 @@ export function topSet(sets) {
 /**
  * Sugerencia de sobrecarga progresiva a partir de la última sesión del
  * ejercicio, mirando su serie más pesada:
- *   - con RPE ≤ 8 sobró margen: sube un salto de peso
- *   - con RPE ≥ 9.5 fue al límite: repite
- *   - en otro caso (o sin RPE): una rep más; al llegar a 12 reps, sube peso
+ *   - una rep más; al llegar a 12 reps, sube peso
  *     y vuelve a 8 (doble progresión)
  *   - sin peso (peso corporal): una rep más
  * Devuelve { weight, reps, reason } o null si no hay sesión previa.
@@ -28,15 +26,9 @@ export function suggestNext(lastSets, unit = 'kg') {
   const top = lastSets?.length ? topSet(lastSets) : null
   if (!top) return null
   const inc = unit === 'lb' ? 5 : 2.5
-  const { weight, reps, rpe } = top
+  const { weight, reps } = top
 
   if (!weight) return { weight: 0, reps: reps + 1, reason: 'Una rep más que la última vez' }
-  if (rpe != null && rpe <= 8) {
-    return { weight: round2(weight + inc), reps, reason: `Última a RPE ${rpe}: sube ${inc} ${unit}` }
-  }
-  if (rpe != null && rpe >= 9.5) {
-    return { weight, reps, reason: `Última a RPE ${rpe}: consolida el peso` }
-  }
   if (reps >= 12) {
     return { weight: round2(weight + inc), reps: 8, reason: `Llegaste a ${reps} reps: sube ${inc} ${unit}` }
   }

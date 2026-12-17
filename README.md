@@ -127,7 +127,7 @@ ejercicios y entrenamientos. Los grupos musculares del seed son compartidos.
 - **muscle_groups**: grupos musculares (Pecho, Espalda, Piernas...).
 - **exercises**: ejercicios, ligados a un grupo muscular.
 - **workouts**: una sesión (fecha, duración, notas).
-- **workout_sets**: cada serie (reps, peso, rpe).
+- **workout_sets**: cada serie (reps, peso).
 
 Volumen = sum(reps × peso).
 

@@ -49,13 +49,12 @@ export default function Progression() {
         max_weight: Number(x.max_weight),
         max_e1rm: Number(x.max_e1rm),
         volume: Number(x.volume),
-        avg_rpe: x.avg_rpe == null ? null : Number(x.avg_rpe),
       }))))
       .finally(() => setLoading(false))
   }, [exerciseId])
 
   const labels = {
-    max_weight: 'Peso máx (kg)', max_e1rm: '1RM estimado (kg)', volume: 'Volumen (kg)', avg_rpe: 'RPE medio',
+    max_weight: 'Peso máx (kg)', max_e1rm: '1RM estimado (kg)', volume: 'Volumen (kg)',
   }
 
   // KPIs derivados
@@ -98,7 +97,6 @@ export default function Progression() {
             { label: 'Peso máx', value: 'max_weight' },
             { label: '1RM', value: 'max_e1rm' },
             { label: 'Volumen', value: 'volume' },
-            { label: 'RPE', value: 'avg_rpe' },
           ]}
         />
 
