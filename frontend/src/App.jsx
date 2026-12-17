@@ -2,7 +2,7 @@ import { Layout, Menu, Spin, Button, Dropdown, Avatar, Switch, Grid } from 'antd
 import {
   DashboardOutlined, PlusCircleOutlined, LineChartOutlined,
   CalendarOutlined, AppstoreOutlined, LogoutOutlined, UserOutlined, HistoryOutlined,
-  MoonFilled, SunFilled,
+  MoonFilled, SunFilled, ScheduleOutlined,
 } from '@ant-design/icons'
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import Dashboard from './pages/Dashboard.jsx'
@@ -11,6 +11,9 @@ import Progression from './pages/Progression.jsx'
 import CalendarView from './pages/CalendarView.jsx'
 import ExercisesPage from './pages/ExercisesPage.jsx'
 import History from './pages/History.jsx'
+import ProgramLibrary from './pages/ProgramLibrary.jsx'
+import ProgramTemplateDetail from './pages/ProgramTemplateDetail.jsx'
+import ActiveProgram from './pages/ActiveProgram.jsx'
 import Login from './pages/Login.jsx'
 import Brand from './components/Brand.jsx'
 import { BRAND, INK } from './theme/tokens.js'
@@ -28,6 +31,12 @@ const nav = [
   { key: '/calendar', icon: <CalendarOutlined />, label: 'Calendario' },
   { key: '/exercises', icon: <AppstoreOutlined />, label: 'Ejercicios' },
 ]
+
+// Páginas del módulo de periodización: fuera de la barra de pestañas a propósito
+// (con el módulo apagado la navegación no cambia).
+const pageTitle = (path) =>
+  nav.find(i => i.key === path)?.label
+  || (path === '/programs' ? 'Programas' : path === '/program' ? 'Mi plan' : path.startsWith('/programs/') ? 'Programa' : 'Gym Tracker')
 
 function ThemeToggle() {
   const { isDark, toggle } = useThemeMode()
@@ -52,6 +61,9 @@ function Routed() {
       <Route path="/progression" element={<Progression />} />
       <Route path="/calendar" element={<CalendarView />} />
       <Route path="/exercises" element={<ExercisesPage />} />
+      <Route path="/programs" element={<ProgramLibrary />} />
+      <Route path="/programs/:id" element={<ProgramTemplateDetail />} />
+      <Route path="/program" element={<ActiveProgram />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
@@ -62,6 +74,7 @@ function UserMenu() {
   const navigate = useNavigate()
   return (
     <Dropdown menu={{ items: [
+      { key: 'programs', icon: <ScheduleOutlined />, label: 'Programas', onClick: () => navigate('/programs') },
       { key: 'logout', icon: <LogoutOutlined />, label: 'Cerrar sesión',
         onClick: () => { logout(); navigate('/login') } },
     ] }}>
@@ -126,7 +139,7 @@ function DesktopShell() {
         <Header style={{ padding: '0 24px', display: 'flex',
                          justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontSize: 18, fontWeight: 700 }}>
-            {nav.find(i => i.key === location.pathname)?.label || 'Gym Tracker'}
+            {pageTitle(location.pathname)}
           </span>
           <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
             <ThemeToggle /><UserMenu />
