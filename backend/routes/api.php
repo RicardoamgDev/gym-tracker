@@ -1,9 +1,11 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ExerciseMaxController;
 use App\Http\Controllers\Api\ExerciseController;
 use App\Http\Controllers\Api\MuscleGroupController;
 use App\Http\Controllers\Api\ProgramController;
+use App\Http\Controllers\Api\ProgramTemplateController;
 use App\Http\Controllers\Api\StatsController;
 use App\Http\Controllers\Api\WorkoutController;
 use Illuminate\Support\Facades\Route;
@@ -48,4 +50,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('program/skip-block', [ProgramController::class, 'skipBlock']);
     Route::post('program/move', [ProgramController::class, 'move']);
     Route::post('program/restart', [ProgramController::class, 'restart']);
+    Route::get('program-templates', [ProgramTemplateController::class, 'index']);
+    Route::get('program-templates/{template}', [ProgramTemplateController::class, 'show']);
+    Route::get('exercise-maxes', [ExerciseMaxController::class, 'index']);
+    Route::post('exercise-maxes', [ExerciseMaxController::class, 'store']);
 });
