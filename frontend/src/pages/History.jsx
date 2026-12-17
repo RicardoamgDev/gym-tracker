@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Card, List, Tag, Button, Empty, message, Popconfirm, Collapse, Space } from 'antd'
-import { DeleteOutlined, EditOutlined } from '@ant-design/icons'
+import { DeleteOutlined, EditOutlined, FileExcelOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { Workouts } from '../api/client.js'
 import { startOfWeek, workoutVolume } from '../utils/week.js'
 import { LoadingState, ErrorState } from '../components/States.jsx'
+import { exportWorkoutsToExcel } from '../utils/exportWorkouts.js'
 
 export default function History() {
   const navigate = useNavigate()
@@ -14,6 +15,21 @@ export default function History() {
   const [lastPage, setLastPage] = useState(1)
   const [loadingMore, setLoadingMore] = useState(false)
   const [status, setStatus] = useState('loading')
+  const [exporting, setExporting] = useState(false)
+
+  // Exporta todas las sesiones, no solo las cargadas en pantalla
+  const exportExcel = async () => {
+    setExporting(true)
+    try {
+      const n = await exportWorkoutsToExcel()
+      if (n) message.success(`${n} sesiones exportadas`)
+      else message.info('No hay sesiones que exportar')
+    } catch {
+      message.error('No se pudo generar el Excel')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   // Solo lo que NO es de la semana en curso, de 20 en 20
   const fetchPage = (p) => Workouts.list({
@@ -61,6 +77,12 @@ export default function History() {
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <Button icon={<FileExcelOutlined />} loading={exporting} onClick={exportExcel}
+          style={{ minHeight: 44 }}>
+          Exportar a Excel
+        </Button>
+      </div>
       {byMonth.map(([month, list]) => (
         <Card key={month} title={dayjs(month + '-01').format('MMMM YYYY')}
           extra={<span style={{ opacity: 0.55, fontSize: 12 }}>{list.length} sesiones</span>}>
