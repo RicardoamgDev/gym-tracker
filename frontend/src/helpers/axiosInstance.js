@@ -1,4 +1,5 @@
 import axios from 'axios'
+import dayjs from 'dayjs'
 import { BASE_URL } from '../constants/baseUrl'
 
 const axiosInstance = axios.create({
@@ -10,6 +11,8 @@ const axiosInstance = axios.create({
 axiosInstance.interceptors.request.use((config) => {
   const token = localStorage.getItem('token')
   if (token) config.headers.Authorization = `Bearer ${token}`
+  // Fecha local del usuario: el servidor la usa para todo lo del plan (corre en UTC)
+  config.headers['X-Local-Date'] = dayjs().format('YYYY-MM-DD')
   return config
 })
 
