@@ -5,9 +5,11 @@ use App\Models\Exercise;
 use App\Models\ExerciseMax;
 use App\Models\MuscleGroup;
 use App\Models\ProgramTemplate;
+use App\Models\TemplateDay;
 use App\Models\TemplateItem;
 use App\Models\User;
 use App\Models\UserProgram;
+use App\Models\Workout;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -203,5 +205,135 @@ class ProgramService
             ->orderByDesc('measured_on')->orderByDesc('id')
             ->value('one_rm');
         return $max !== null ? (float) $max : $this->epley($user, $exerciseId, $asOf);
+    }
+    /** @var array<string, ?CarbonImmutable> lunes de inicio de cada macro, por plan */
+    private array $macroStarts = [];
+
+    private function macroStart(UserProgram $p, int $macro): ?CarbonImmutable
+    {
+        $key = $p->id . ':' . $macro;
+        if (!array_key_exists($key, $this->macroStarts)) {
+            $first = PlanPosition::firstWeekOfMacro($macro, $this->shape($p->template));
+            $this->macroStarts[$key] = $this->calendar($p)->mondayOfWeek($first);
+        }
+        return $this->macroStarts[$key];
+    }
+
+    /** Series de la última sesión con ese ejercicio hasta la fecha (para double y fixed). */
+    public function lastSets(User $user, int $exerciseId, CarbonImmutable $asOf, ?int $excludeWorkout = null): ?array
+    {
+        $w = $user->workouts()
+            ->whereHas('sets', fn ($q) => $q->where('exercise_id', $exerciseId))
+            ->whereDate('date', '<=', $asOf->format('Y-m-d'))
+            ->when($excludeWorkout, fn ($q) => $q->where('id', '!=', $excludeWorkout))
+            ->orderByDesc('date')->orderByDesc('id')
+            ->with(['sets' => fn ($q) => $q->where('exercise_id', $exerciseId)])
+            ->first();
+
+        return $w?->sets->map(fn ($s) => [
+            'weight' => (float) $s->weight, 'reps' => (int) $s->reps, 'rir' => $s->rir,
+        ])->all();
+    }
+
+    public function dayArray(TemplateDay $day): array
+    {
+        return $day->only(['id', 'weekday', 'name', 'kind', 'description']);
+    }
+
+    /** Prescripción de un día en una posición; [] en descanso o transición. */
+    public function prescribeDay(UserProgram $p, array $pos, TemplateDay $day, CarbonImmutable $date, ?int $excludeWorkout = null): array
+    {
+        if ($pos['is_transition'] || $day->kind === 'rest') {
+            return [];
+        }
+        $user = $p->user;
+        $block = $p->template->blocks->firstWhere('position', $pos['block']);
+        $map = $this->exerciseMap($user);
+        // El % se calcula con el 1RM vigente al inicio del macrociclo.
+        $asOf = $this->macroStart($p, $pos['macro']) ?? $date;
+
+        $out = [];
+        foreach ($day->items->where('template_block_id', $block->id)->sortBy('position') as $item) {
+            $exId = $map[self::norm($item->exercise_name)] ?? null;
+            $oneRm = ($item->progression === 'percent' && $exId) ? $this->oneRmFor($user, $exId, $asOf) : null;
+            $last = (in_array($item->progression, ['double', 'fixed'], true) && $exId)
+                ? $this->lastSets($user, $exId, $date, $excludeWorkout) : null;
+
+            $rx = Prescriber::prescribe($item->toArray(), $pos, $oneRm, $last);
+            if ($rx !== null) {
+                $out[] = $rx + ['exercise_id' => $exId, 'one_rm' => $oneRm];
+            }
+        }
+        return $out;
+    }
+
+    public function linkedWorkoutId(UserProgram $p, int $week, int $dayId): ?int
+    {
+        return Workout::where('user_program_id', $p->id)->where('program_week', $week)
+            ->where('template_day_id', $dayId)->orderByDesc('id')->value('id');
+    }
+
+    /** Sesión sugerida para una fecha. status: off | not_started | paused | finished | transition | rest | session */
+    public function today(User $user, CarbonImmutable $date): array
+    {
+        $p = $this->current($user);
+        if (!$p) {
+            return ['status' => 'off'];
+        }
+        $state = $this->state($p, $date);
+        $base = [
+            'status' => $state['status'], 'program_id' => $p->id, 'date' => $date->format('Y-m-d'),
+            'start_date' => $p->start_date->format('Y-m-d'), 'position' => $state['position'],
+        ];
+        if ($state['status'] !== 'active') {
+            return $base;
+        }
+        $pos = $state['position'];
+        if ($pos['is_transition']) {
+            return array_merge($base, ['status' => 'transition']);
+        }
+        $day = $p->template->days->firstWhere('weekday', $date->dayOfWeekIso);
+        if (!$day || $day->kind === 'rest') {
+            return array_merge($base, ['status' => 'rest', 'day' => $day ? $this->dayArray($day) : null]);
+        }
+        return array_merge($base, [
+            'status'     => 'session',
+            'day'        => $this->dayArray($day),
+            'items'      => $this->prescribeDay($p, $pos, $day, $date),
+            'workout_id' => $this->linkedWorkoutId($p, $pos['plan_week'], $day->id),
+        ]);
+    }
+
+    public function week(UserProgram $p, int $planWeek, CarbonImmutable $today): array
+    {
+        $shape = $this->shape($p->template);
+        abort_unless($planWeek >= 1 && $planWeek <= PlanPosition::totalWeeks($shape), 404, 'Semana fuera del plan.');
+        $pos = PlanPosition::at($planWeek, $shape);
+        $monday = $this->calendar($p)->mondayOfWeek($planWeek);
+
+        $days = $p->template->days->map(function (TemplateDay $day) use ($p, $pos, $planWeek, $monday, $today) {
+            $date = $monday?->addDays($day->weekday - 1);
+            return [
+                'day'        => $this->dayArray($day),
+                'date'       => $date?->format('Y-m-d'),
+                'items'      => $this->prescribeDay($p, $pos, $day, $date ?? $today),
+                'workout_id' => $this->linkedWorkoutId($p, $planWeek, $day->id),
+            ];
+        })->values();
+
+        return ['plan_week' => $planWeek, 'position' => $pos, 'monday' => $monday?->format('Y-m-d'), 'days' => $days];
+    }
+
+    /** template_item_id => objetivos, para guardar la copia en workout_sets. */
+    public function targetsFor(UserProgram $p, int $planWeek, TemplateDay $day, CarbonImmutable $date, ?int $excludeWorkout = null): array
+    {
+        $pos = PlanPosition::at($planWeek, $this->shape($p->template));
+        return collect($this->prescribeDay($p, $pos, $day, $date, $excludeWorkout))
+            ->mapWithKeys(fn ($rx) => [$rx['template_item_id'] => [
+                'target_reps'   => $rx['reps_max'],
+                'target_weight' => $rx['target_weight'],
+                'target_rir'    => $rx['rir_min'],
+                'target_pct'    => $rx['target_pct'],
+            ]])->all();
     }
 }

@@ -40,4 +40,6 @@ Route::middleware('auth:sanctum')->group(function () {
     // Periodización (módulo opcional: sin plan activo nada de lo anterior cambia)
     Route::get('program', [ProgramController::class, 'show']);
     Route::post('program', [ProgramController::class, 'store']);
+    Route::get('program/today', [ProgramController::class, 'today']);
+    Route::get('program/weeks/{week}', [ProgramController::class, 'week'])->whereNumber('week');
 });

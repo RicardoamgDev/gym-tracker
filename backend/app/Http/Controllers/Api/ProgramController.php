@@ -14,7 +14,7 @@ class ProgramController extends Controller
 {
     public function __construct(private ProgramService $programs) {}
 
-    private function today(): CarbonImmutable
+    private function todayDate(): CarbonImmutable
     {
         return CarbonImmutable::today();
     }
@@ -28,13 +28,13 @@ class ProgramController extends Controller
 
     private function respond(UserProgram $p, int $status = 200)
     {
-        return response()->json(['program' => $this->programs->present($p, $this->today())], $status);
+        return response()->json(['program' => $this->programs->present($p, $this->todayDate())], $status);
     }
 
     public function show(Request $request)
     {
         $p = $this->programs->current($request->user());
-        return ['program' => $p ? $this->programs->present($p, $this->today()) : null];
+        return ['program' => $p ? $this->programs->present($p, $this->todayDate()) : null];
     }
 
     public function store(Request $request)
@@ -50,7 +50,7 @@ class ProgramController extends Controller
 
         $p = $this->programs->activate(
             $request->user(), ProgramTemplate::findOrFail($data['template_id']),
-            $start, $data['maxes'] ?? [], $this->today(),
+            $start, $data['maxes'] ?? [], $this->todayDate(),
         );
         return $this->respond($p, 201);
     }
@@ -62,9 +62,21 @@ class ProgramController extends Controller
         if (!$d->isMonday()) {
             throw ValidationException::withMessages(['start_date' => 'La fecha debe ser un lunes.']);
         }
-        if ($d->lt(PlanCalendar::monday($this->today()))) {
+        if ($d->lt(PlanCalendar::monday($this->todayDate()))) {
             throw ValidationException::withMessages(['start_date' => 'La fecha no puede ser de una semana pasada.']);
         }
         return $d;
+    }
+
+    public function today(Request $request)
+    {
+        $data = $request->validate(['date' => 'nullable|date_format:Y-m-d']);
+        $date = isset($data['date']) ? CarbonImmutable::parse($data['date']) : $this->todayDate();
+        return $this->programs->today($request->user(), $date);
+    }
+
+    public function week(Request $request, int $week)
+    {
+        return $this->programs->week($this->mine($request), $week, $this->todayDate());
     }
 }
